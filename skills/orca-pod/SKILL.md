@@ -635,6 +635,9 @@ Reviewers do not know about the defect and review by the usual rules.
 
 ## Planning
 
+Use the shared [planning workflow](references/planner-work.md#planning-workflow)
+with the managed document, approval and handoff rules below.
+
 Invoke `using-superpowers` first, then the agreed Planner skills and the mandatory
 brainstorming (Pi and Codex — `$superpowers:brainstorming`, Claude Code —
 `Skill brainstorming`). Use the selected specializations only when effective
@@ -771,6 +774,9 @@ in the protocol are met. The result is a self-check.
 
 ## Implementer = Integrator
 
+Use the shared [implementation workflow](references/implementer-work.md#implementation-workflow)
+with the managed constraints, checks and handoffs below.
+
 Read the plan, the selected skills, the contract and [subagents.md](references/subagents.md).
 Record the baseline once per stage: `HEAD=<sha>` and the list of files already dirty
 before the start (`git status --porcelain`); without Git — section "Project without Git". Do not count `.orca-pod/` in the baseline and in
@@ -856,6 +862,9 @@ Reviewers run tests only if the plan permits them and the user requested them.
 Never use fix, format, build, or installation commands as diagnostics.
 
 ## Chief Reviewer: chief final review
+
+Apply the shared [review method](references/review-protocol.md#review-work)
+within the review protocol below.
 
 An optional role on a stronger model than the Reviewer; it does not write code. In
 `full` mode it does not take part in stage review; in `chief` mode (Reviewer not

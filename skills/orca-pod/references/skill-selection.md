@@ -1,5 +1,7 @@
 # Coordinator skill selection: ask the user first
 
+Standalone roles use [selection in the current session](#selection-in-the-current-session).
+
 The Coordinator performs this stage after `launch-provider.mjs --profiles`, before
 resolving the selected profile and before bootstrap. If there are several valid
 profiles, the skill question is asked in the same AskUserQuestion as the profile
@@ -125,3 +127,21 @@ Pass the task/stack context and the agreed requirements separately;
 keep `TASK DESCRIPTION` verbatim. The Planner researches the project on its own,
 saves the set and sources in the plan and passes them to Implementer/Reviewer in
 the first full handoff. Do not change the agreed set silently in later revisions.
+
+## Selection in the current session
+
+This section applies to all four standalone roles. Use any skill the user
+named for this task if its instructions are available here. If a named skill
+is missing, explain the limitation and continue where possible. After
+understanding the task, propose any other relevant skills from the current
+session's catalog, with one short reason per skill. Wait for the user's
+selection before applying a proposed skill. If the user declines or there
+are no useful candidates, proceed with the role's own workflow.
+
+Do not repeat an explicit choice the user has already made for this work.
+Apply the role's mandatory steps without asking the user to select them.
+If a selected workflow suggests another optional skill, propose it under
+the same rule.
+Read selected skills through this host or from a readable installed path.
+A profile or a different provider's catalog does not establish availability.
+Skill selection does not extend the task's permissions or authorize delegation.

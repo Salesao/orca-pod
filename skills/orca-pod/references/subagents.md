@@ -1,5 +1,14 @@
 # Role subagents
 
+## Role specializations
+
+Use the list for your role from the [`ROLE_AGENTS` export](../scripts/pipeline-config.mjs).
+This is the built-in specialization list. The managed profile can configure
+additional named helpers. The standalone role uses the intersection of its
+built-in list and the native specializations available in the current session.
+
+## Managed host policy
+
 Use the effective role policy returned by the launcher. The role owns delivery,
 diagnostics and verdicts. Its selected helpers do bounded work under the plan.
 Explicit selections replace defaults. For unavailable specializations or hosts,
@@ -27,12 +36,18 @@ configured name, with the `orca_` prefix and underscores in Codex. Resolve the
 actual provider definition before calling it. Do not substitute a generic
 worker or any unselected built-in.
 
-## Lane budget and reporting
+## Bounded assignments
 
 Give each child one independently verifiable question or TODO, a short list of
 paths (for example one module and its callers), and one expected result such as
 a file/line finding or the saved output of an approved command. Split broader
-work before launch. State the lane's time budget in the assignment. Pi uses a
+work before launch. Give concurrent writers disjoint scopes. The parent owns
+integration, assesses the evidence and waits for children to finish before
+using their results or making overlapping edits.
+
+## Lane budget and reporting
+
+State the lane's time budget in the assignment. Pi uses a
 300 s maximum per lane. For a focused scout, a 120 s budget is a reasonable
 starting point. For other hosts use their native timeout or wait controls where
 available and state the budget in the prompt.

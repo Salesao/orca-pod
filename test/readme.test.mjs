@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -441,6 +441,144 @@ test("the five skills have the files `npx skills` needs: SKILL.md with name and 
     assert.match(front[1], /^description:\s*\S/m);
   }
 });
+
+const STANDALONE_ROLES = {
+  "pod-planner": "planner-work.md",
+  "pod-implementer": "implementer-work.md",
+  "pod-reviewer": "standalone-review.md",
+  "pod-chief-reviewer": "standalone-review.md",
+};
+
+test("each standalone role can reach its shared instructions with only its installed dependencies", () => withHome((home) => {
+  for (const [role, workflow] of Object.entries(STANDALONE_ROLES)) {
+    const installed = join(home, role, ".agents/skills");
+    const linked = join(home, role, ".omp/agent/skills");
+    mkdirSync(linked, { recursive: true });
+    for (const skill of [role, "orca-pod", ...(role === "pod-planner" ? ["plan-blitz"] : [])]) {
+      const source = join(ROOT, "skills", skill);
+      assert.ok(existsSync(source), `missing installable skill: ${skill}`);
+      cpSync(source, join(installed, skill), { recursive: true });
+      symlinkSync(join(installed, skill), join(linked, skill), "dir");
+    }
+
+    for (const catalog of [installed, linked]) {
+      const entry = join(catalog, role, "SKILL.md");
+      const content = readFileSync(entry, "utf8");
+      assert.match(content, new RegExp(`^---\\nname: ${role}\\ndescription: \\S[^\\n]*\\n`, "m"));
+      assert.match(content, /^disable-model-invocation: true$/m);
+      const codexPolicy = join(dirname(entry), "agents/openai.yaml");
+      assert.ok(existsSync(codexPolicy), `${role} is missing the Codex invocation policy`);
+      assert.match(readFileSync(codexPolicy, "utf8"), /^policy:\n  allow_implicit_invocation: false$/m);
+      const localTargets = linkTargets(content).filter((target) => !isExternal(target));
+      for (const needed of ["standalone-entry.md", workflow]) {
+        assert.ok(localTargets.some((target) => target.split("#")[0].endsWith(`/${needed}`)), `${role} must carry a link to ${needed}`);
+      }
+
+      const visited = new Set();
+      const verifyLinks = (file) => {
+        if (visited.has(file)) return;
+        visited.add(file);
+        for (const target of linkTargets(readFileSync(file, "utf8")).filter((value) => !isExternal(value))) {
+          const [name, fragment] = target.split("#");
+          const resolved = name ? resolve(dirname(file), name) : file;
+          assert.ok(existsSync(resolved), `${file}: ${target} is missing`);
+          if (fragment) assert.ok(anchorsOf(readFileSync(resolved, "utf8")).has(fragment), `${file}: missing #${fragment}`);
+          if (resolved.endsWith(".md") && !fragment) verifyLinks(resolved);
+        }
+      };
+      verifyLinks(realpathSync(entry));
+    }
+  }
+}));
+
+const gitIn = (project, ...args) => {
+  const result = spawnSync("git", args, { cwd: project, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+};
+
+function runStandaloneReviewCommands(project) {
+  const guide = "skills/orca-pod/references/standalone-review.md";
+  assert.ok(existsSync(join(ROOT, guide)), "standalone review guide is missing");
+  const commands = codeBlocks(sectionOf(read(guide), "Current Git changes"))[0];
+  return commands.map((command) => {
+    assert.match(command, /^git (?:--no-optional-locks )?(?:-c diff\.autoRefreshIndex=false )?(status|diff|ls-files) /);
+    const result = spawnSync("sh", ["-c", command], { cwd: project, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  });
+}
+
+test("the documented standalone review commands see index and worktree changes before the first commit", () => withHome((project) => {
+  gitIn(project, "init", "--quiet");
+  writeFileSync(join(project, "two-versions.txt"), "staged text\n");
+  writeFileSync(join(project, "deleted.txt"), "removed from worktree\n");
+  gitIn(project, "add", "two-versions.txt", "deleted.txt");
+  writeFileSync(join(project, "two-versions.txt"), "unstaged text\n");
+  rmSync(join(project, "deleted.txt"));
+  writeFileSync(join(project, "new file.txt"), "new text\n");
+  writeFileSync(join(project, ".gitignore"), "ignored.txt\n");
+  writeFileSync(join(project, "ignored.txt"), "ignore me\n");
+  mkdirSync(join(project, ".orca-pod/reports/standalone"), { recursive: true });
+  writeFileSync(join(project, ".orca-pod/reports/standalone/earlier.md"), "previous review\n");
+
+  const results = runStandaloneReviewCommands(project);
+  const [status, staged, unstaged, untracked] = results;
+  assert.match(status, /AM two-versions\.txt/);
+  assert.match(staged, /^\+staged text$/m);
+  assert.match(unstaged, /^\+unstaged text$/m);
+  assert.match(unstaged, /^-removed from worktree$/m);
+  assert.deepEqual(untracked.split("\0").filter(Boolean).sort(), [".gitignore", "new file.txt"]);
+  assert.doesNotMatch(results.join("\n"), /ignored\.txt|earlier\.md/);
+}));
+
+test("standalone review sees submodule changes hidden by Git config", () => withHome((root) => {
+  const source = join(root, "submodule-source");
+  const project = join(root, "project");
+  for (const dir of [source, project]) {
+    mkdirSync(dir);
+    gitIn(dir, "init", "--quiet");
+    gitIn(dir, "config", "user.name", "Fixture");
+    gitIn(dir, "config", "user.email", "fixture@example.test");
+    gitIn(dir, "config", "commit.gpgsign", "false");
+  }
+  gitIn(source, "commit", "--quiet", "--allow-empty", "-m", "First");
+  gitIn(project, "-c", "protocol.file.allow=always", "submodule", "add", "--quiet", source, "child");
+  gitIn(project, "commit", "--quiet", "-m", "Track child");
+  gitIn(source, "commit", "--quiet", "--allow-empty", "-m", "Second");
+  const child = join(project, "child");
+  gitIn(child, "-c", "protocol.file.allow=always", "fetch", "--quiet");
+  const oldCommit = gitIn(child, "rev-parse", "HEAD").trim();
+  const newCommit = gitIn(child, "rev-parse", "FETCH_HEAD").trim();
+  gitIn(child, "checkout", "--quiet", newCommit);
+  gitIn(project, "config", "submodule.child.ignore", "all");
+
+  const [status, , unstaged] = runStandaloneReviewCommands(project);
+  assert.match(status, /^ M child$/m);
+  assert.ok(unstaged.includes(`-Subproject commit ${oldCommit}`));
+  assert.ok(unstaged.includes(`+Subproject commit ${newCommit}`));
+
+  gitIn(project, "add", "child");
+  const [, staged] = runStandaloneReviewCommands(project);
+  assert.ok(staged.includes(`-Subproject commit ${oldCommit}`));
+  assert.ok(staged.includes(`+Subproject commit ${newCommit}`));
+}));
+
+test("standalone review leaves the index untouched when a tracked file's timestamps change", () => withHome((project) => {
+  gitIn(project, "init", "--quiet");
+  const file = join(project, "tracked.txt");
+  writeFileSync(file, "same content\n");
+  gitIn(project, "add", "tracked.txt");
+  gitIn(project, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+    "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Track file");
+  const index = join(project, ".git/index");
+  const before = readFileSync(index);
+  const earlier = new Date(Date.now() - 3_600_000);
+  utimesSync(file, earlier, earlier);
+
+  assert.deepEqual(runStandaloneReviewCommands(project), ["", "", "", ""]);
+  assert.ok(readFileSync(index).equals(before), "inspection rewrote the Git index");
+}));
 
 
 
