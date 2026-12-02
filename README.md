@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="#standalone-roles">Standalone roles</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#why">Why</a> ·
@@ -25,14 +26,10 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
-**orca-pod** is built for [Orca](https://www.onorca.dev), the app that opens and manages AI agent terminals. orca-pod
-runs one coding task through a team of AI agents. A **Planner** works out a spec (what to build) and a plan (the steps)
-with you. An **Implementer** carries the plan out, handing independent steps to helper subagents
-that work in parallel. Optional **Reviewer** and **Chief Reviewer** roles then check the result stage by stage.
-Each role runs in its own Orca terminal and can use Claude Code, Codex, Pi, Qoder or OMP with its own model and thinking level
-(how much the model reasons before it answers).
+**orca-pod** provides four coding roles for Claude Code, Codex, Pi, Qoder and OMP.
 
-Use it for a task big enough to need an approved plan before any code is written.
+- **One role in your current chat.** Start with a planner, an implementer or either reviewer. The role returns a plan, a working change or a review report. You decide who gets it next. Install just the role you need and its dependencies. [Set up a standalone role](#standalone-roles)
+- **A team in Orca.** For a multi-stage task, the managed Pod opens separate sessions, hands the approved plan to the implementer and routes changes to your selected reviewers. Each role can use its own model and reasoning level. [Managed Pod quick start](#quick-start)
 
 The setup form supports **up to five profiles**, **three preset helper specializations per role** and
 **any number of custom helpers**. Define a helper's role and instructions in the form, choose its model and
@@ -101,8 +98,9 @@ without an Orca profile or running Orca app.
 | [`pod-reviewer`](skills/pod-reviewer/SKILL.md) | Give it current Git changes or a comparison. It returns a findings report. |
 | [`pod-chief-reviewer`](skills/pod-chief-reviewer/SKILL.md) | Give it changes and, if available, the previous report or task criteria. It also checks the previous findings or criteria you supply. |
 
-Install the role you want with its shared `orca-pod` files. Replace `pod-reviewer` with
-`pod-implementer` or `pod-chief-reviewer` as needed.
+To install a standalone role or add one to an existing managed Pod installation, name it
+alongside the shared `orca-pod` skill. The example installs `pod-reviewer`. To try the
+calculator walkthrough below, also list `pod-implementer` and `pod-chief-reviewer` before `-a`.
 
 ```bash
 npx skills add Salesao/orca-pod -g -y -s orca-pod pod-reviewer -a claude-code codex pi qoder
@@ -148,11 +146,13 @@ installation. In an open Pi session use `/reload`, or in Qoder CLI use
 | Qoder CLI | `-a qoder` | `/pod-reviewer` |
 | OMP | `-a codex` plus the links above | `/skill:pod-reviewer` |
 
-For example, call `$pod-planner` in a Codex chat and ask it to plan CSV export for the reports page.
-After approving the plan, call `$pod-implementer` in a chat with access to the project and ask it to
-execute the plan at its saved path, for example `docs/superpowers/plans/csv-export-v1.md`.
-You can make the same call in the Planner chat to switch roles. The agent proposes relevant
-additional skills or available helpers when useful. You choose which it uses.
+For example, use these three calls in one Codex chat or in separate chats with access to the project:
+
+1. Call `$pod-implementer` and ask for a Node.js calculator in a single `calculator.js` file with four arithmetic operations.
+2. Call `$pod-reviewer` and ask it to review the current changes. By default it saves a report under `.orca-pod/reports/standalone/`. In a read-only session it returns the full report in chat.
+3. If there are findings, give the report path to `$pod-implementer`. After the fixes, you can give that same report to `$pod-chief-reviewer` to check each finding against its original ID.
+
+For a task that needs planning, start with `$pod-planner` and hand the saved plan to the implementer after approval. The role can propose additional skills and available helpers for specific work. You choose which to use.
 
 Both reviewers default to staged, unstaged and new non-ignored files. With a clean
 working tree, choose the comparison to review. Chief Reviewer offers to add
@@ -232,9 +232,9 @@ You ── /orca-pod <task> ──▶ Coordinator    your own session: checks th
 
 ## Requirements
 
-Everyone needs:
+The managed Pod uses the tools below. For an individual skill, see [Standalone roles](#standalone-roles).
 
-- **[Orca](https://www.onorca.dev)** with its `orca` command on `PATH`. All roles live in Orca terminals; orca-pod does not work without it.
+- **[Orca](https://www.onorca.dev)** with its `orca` command on `PATH` to launch sessions and deliver handoffs.
 - **The `orca-cli` skill**, which Orca can install for you: `orca skills install --skill orca-cli`. Check it with
   `orca skills installed`. Without the skill a run does not stop; the roles fall back to `orca --help`.
 - **Node.js 18 or newer** for the skills' scripts (built-ins only, no `npm install`), and `bash` for the small
@@ -623,6 +623,14 @@ To see the effective access and helper preflight for the active profile, use the
 - **A run was interrupted.** Start a new invocation; runs are not resumed.
 
 ## Uninstall
+
+To remove one standalone role, name that skill. For example, the command below removes Reviewer. Other installed roles still need the shared `orca-pod` files.
+
+```bash
+npx skills remove pod-reviewer -g -y
+```
+
+To remove the five managed Pod skills, use the following command.
 
 ```bash
 npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-form -g -y

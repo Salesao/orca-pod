@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0 - 2026-12-02
+
+### Added
+
+- Four standalone skills run in the current chat without an Orca profile or running Orca app.
+  Install the role you need with its shared `orca-pod` files.
+- `pod-planner` prepares a plan that another session can use. `pod-implementer` accepts
+  an ordinary task, a plan or a review report. You choose when to hand work to another role.
+- `pod-reviewer` checks current Git changes or a comparison you specify and returns a report
+  with stable finding IDs. `pod-chief-reviewer` can verify fixes against those IDs and check
+  the result against the task or plan. Both return the full report in chat when writing is unavailable.
+- Standalone roles ask before adding optional skills or delegating work to available named helpers.
+  The README includes selective installation, per-host invocation and a one-file calculator walkthrough.
+
 ## 1.2.0 - 2026-11-19
 
 ### Added

@@ -1,8 +1,8 @@
 {
   "name": "orca-pod",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
-  "description": "Agent skills that run one task through Planner, Implementer, Reviewer and Chief Reviewer terminals in Orca (Claude Code, Codex, Pi, Qoder, OMP)",
+  "description": "Planner, Implementer, Reviewer and Chief Reviewer skills for standalone chats or managed Orca sessions in Claude Code, Codex, Pi, Qoder and OMP",
   "license": "MIT",
   "repository": {
     "type": "git",
