@@ -1,4 +1,4 @@
-# Start here in a role session
+# Start here in a managed role session
 
 Use the assignment in this session, the named profile, role addresses and immutable
 document paths. The Coordinator has already prepared the project. Read the sections

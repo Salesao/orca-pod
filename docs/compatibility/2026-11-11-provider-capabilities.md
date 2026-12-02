@@ -63,3 +63,37 @@ Primary references: [Codex commands](https://learn.chatgpt.com/docs/developer-co
 [Qoder native agents](https://docs.qoder.com/cli/subagent),
 [OMP CLI](https://github.com/can1357/oh-my-pi/blob/main/docs/cli-reference.md),
 [OMP task agents](https://github.com/can1357/oh-my-pi/blob/main/docs/task-agent-discovery.md).
+
+## Standalone roles (2026-12-02)
+
+The skills CLI 1.10.0 installed each standalone role from the local checkout
+into an empty temporary catalog. Each install contained the chosen role
+and `orca-pod`, with `plan-blitz` added for Planner. The repository checks
+resolve the shared files through copies and directory symlinks.
+
+| Host | Directly verified | Invocation reference |
+| --- | --- | --- |
+| Codex 0.172.0 | App server `skills/list` discovered each selected role. In two separate Codex sessions, Planner saved a Markdown plan for a sample formatter change and Implementer used it after explicit approval and passed the plan's Node assertions. | [Codex skills](https://learn.chatgpt.com/docs/build-skills) |
+| Claude Code 2.1.334 | The stream SDK's initialization response listed each selected role as a command. | [Claude Code skills](https://code.claude.com/docs/en/skills) |
+| Pi 1.5.2 | RPC `get_commands` listed each selected role as a skill command. | [Pi skills](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) |
+| Qoder CLI 1.1.103 | `qodercli skills list` showed each selected role as user-invocable. | [Qoder CLI skills](https://docs.qoder.com/cli/Skills) |
+| OMP 19.0.0 | RPC `get_available_commands` listed each selected role after linking it into `~/.omp/agent/skills/`. | [OMP skills](https://github.com/can1357/oh-my-pi/blob/main/docs/skills.md) |
+
+In read-only Codex sessions, Chief Reviewer offered to add context when
+given changes alone, even though a previous report existed in the checkout.
+An explicit changes-only request went straight to a report with that scope.
+With the report and criteria supplied, Chief verified closure under the
+original finding ID, checked the criteria and returned the full report in chat.
+
+In a one-file Node.js calculator exercise, Codex, Pi and Qoder Implementers
+each produced a program that passed 36 external CLI checks. Codex Reviewer
+reported an intentionally incorrect subtraction as R1. Pi Implementer fixed
+it from the report alone. OMP Chief Reviewer ran 23 checks and closed R1.
+During that review OMP also wrote a temporary check script and used a
+wildcard for cleanup. The review instructions now specify in-memory checks.
+
+Codex Implementer waited for approval on an explicitly marked draft.
+Codex Planner recognized a registered `orca_scout` and waited for the user's
+choice. OMP Planner started the requirements discussion. A Claude Code
+account verification requirement prevented the calculator run. Managed
+prompts and handoffs are covered by the repository suite.

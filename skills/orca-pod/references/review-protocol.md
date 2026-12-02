@@ -10,6 +10,15 @@ one, and any theoretical scenario became a HIGH blocker. As a result every
 attempt found "new" findings (DEV-02 reached 15 attempts), and the return
 counter was bypassed. Below are the rules that rule this out.
 
+## Review work
+
+Read the selected comparison and the affected code, including relevant
+callers and dependencies. Trace each finding from an actual input or state
+to the erroneous result. Use supplied criteria when available. Consolidate
+duplicate findings and distinguish observed evidence from reported results
+or missing checks. Preserve finding IDs when verifying a fix and check
+whether the triggering condition still reaches the faulty behavior.
+
 ## 1. Severity scale and blocking
 
 Each finding is rated on two axes and gets one category.
@@ -31,14 +40,17 @@ Each finding is rated on two axes and gets one category.
 
 Rules:
 
-- **Only** `BLOCKER` and `MAJOR` block. `MINOR`/`NIT` are written into the report
-  as recommendations and go to the Chief Reviewer as a "known non-blocking"
-  list; CHANGES_REQUESTED is not issued because of them.
 - Without a concrete reproduction scenario (input/state → wrong result) a
   finding cannot be above `MINOR`. "Theoretically possible" is `low`.
 - To raise a finding higher on the scale you need an argument in the `scenario`
   field, not an epithet. If you hesitate between two categories, choose the lower
   one and mark `confidence: low`.
+
+Managed Pod gates:
+
+- **Only** `BLOCKER` and `MAJOR` block. `MINOR`/`NIT` are written into the report
+  as recommendations and go to the Chief Reviewer as a "known non-blocking"
+  list; CHANGES_REQUESTED is not issued because of them.
 - A missing or not updated test is not a finding while the plan says `tests: not
   requested` (SKILL.md, "Tests only on request").
 - Requirements outside the approved plan/specification are not findings. If the
@@ -47,7 +59,7 @@ Rules:
 
 ## 2. Finding format and registry
 
-Identifiers are stable within a plan version and are never reused:
+Identifiers are stable across re-reviews of the same work and are never reused:
 `R1, R2, …` — Reviewer, `C1, C2, …` — Chief Reviewer. Lanes return draft
 numbers (`L<lane>-<n>`); the Reviewer assigns the final id when consolidating.
 
@@ -57,7 +69,7 @@ R<n> [BLOCKER|MAJOR|MINOR|NIT] <TODO-ID> <path:line> — <what is wrong>
   criterion: <AC / spec section / plan>; fix: <minimal>; confidence=<h/m/l>
 ```
 
-The **registry** is a table of all findings of the plan version with their
+In a managed run, the **registry** is a table of all findings of the plan version with their
 current status. Every new Reviewer/Chief report contains the full registry as of
 the verdict, so the last report is enough for the next round and for the Chief
 Reviewer.

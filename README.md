@@ -38,8 +38,8 @@ The setup form supports **up to five profiles**, **three preset helper specializ
 **any number of custom helpers**. Define a helper's role and instructions in the form, choose its model and
 thinking, and save it with the project. Concurrent helpers are controlled separately: **6 by default, 1–100**.
 
-The repository contains five agent skills. A skill is a folder of instructions that your coding agent loads when
-you type its name, for example `/orca-pod`:
+The managed Pod uses the five skills below. See [Standalone roles](#standalone-roles) for the four
+skills you can invoke directly in an open chat.
 
 | Skill | What it does for you |
 | --- | --- |
@@ -88,6 +88,79 @@ out. The run ends with a terminal status: `FINAL_APPROVED` (the final reviewer a
 are no reviewers and the Implementer's self-check passed), `COMPLETED_UNVERIFIED` (required checks unavailable after retry and fallback) or `BLOCKED` (the review did not reach agreement; you
 decide). Not ready for real work? Try the built-in demo first: [Test mode](#test-mode). More in
 [Install](#install), [First run](#first-run) and [Running a task](#running-a-task).
+
+## Standalone roles
+
+The agent in your current chat takes the role. You can start with any of the four in a project
+without an Orca profile or running Orca app.
+
+| Skill | Input and result |
+| --- | --- |
+| [`pod-planner`](skills/pod-planner/SKILL.md) | Give it an idea, task or requirements file. It returns an agreed plan you can pass to an implementer. |
+| [`pod-implementer`](skills/pod-implementer/SKILL.md) | Give it a task, a plan or a review report. It implements the work and reports checks and open issues. |
+| [`pod-reviewer`](skills/pod-reviewer/SKILL.md) | Give it current Git changes or a comparison. It returns a findings report. |
+| [`pod-chief-reviewer`](skills/pod-chief-reviewer/SKILL.md) | Give it changes and, if available, the previous report or task criteria. It also checks the previous findings or criteria you supply. |
+
+Install the role you want with its shared `orca-pod` files. Replace `pod-reviewer` with
+`pod-implementer` or `pod-chief-reviewer` as needed.
+
+```bash
+npx skills add Salesao/orca-pod -g -y -s orca-pod pod-reviewer -a claude-code codex pi qoder
+```
+
+For Planner, install `plan-blitz` with it and make Superpowers' `using-superpowers`,
+`brainstorming` and `writing-plans` skills available to the same host. Follow the
+[Superpowers installation guide](https://github.com/obra/superpowers#installation) for hosts with
+a native package or plugin. You can also install the three skills with the skills CLI, for example
+for Qoder. Planner can ask for approval in plain text if `plan-blitz` is missing.
+
+```bash
+npx skills add Salesao/orca-pod -g -y -s orca-pod pod-planner plan-blitz -a claude-code codex pi qoder
+npx skills add obra/superpowers -g -y -s using-superpowers brainstorming writing-plans -a qoder
+```
+
+For OMP, run the matching command above and link its installed skills from
+`~/.agents/skills/` into `~/.omp/agent/skills/`. For Planner, also install
+the three Superpowers skills above and link them alongside it. Here is the
+Reviewer example. For another role, change the name in the list. For Planner,
+use `orca-pod pod-planner plan-blitz using-superpowers brainstorming writing-plans`.
+
+```bash
+mkdir -p "$HOME/.omp/agent/skills"
+for skill in orca-pod pod-reviewer; do
+  source="$HOME/.agents/skills/$skill"
+  target="$HOME/.omp/agent/skills/$skill"
+  if [ -f "$source/SKILL.md" ] && [ ! -e "$target" ] && [ ! -L "$target" ]; then
+    ln -s "$source" "$target"
+  fi
+done
+```
+
+The install commands can target just the agent you use. Open a new chat after
+installation. In an open Pi session use `/reload`, or in Qoder CLI use
+`/skills reload`. Replace `pod-reviewer` with the role you installed.
+
+| Host | Install target | Example in the chat |
+| --- | --- | --- |
+| Codex | `-a codex` | `$pod-reviewer` |
+| Claude Code | `-a claude-code` | `/pod-reviewer` |
+| Pi | `-a pi` | `/skill:pod-reviewer` |
+| Qoder CLI | `-a qoder` | `/pod-reviewer` |
+| OMP | `-a codex` plus the links above | `/skill:pod-reviewer` |
+
+For example, call `$pod-planner` in a Codex chat and ask it to plan CSV export for the reports page.
+After approving the plan, call `$pod-implementer` in a chat with access to the project and ask it to
+execute the plan at its saved path, for example `docs/superpowers/plans/csv-export-v1.md`.
+You can make the same call in the Planner chat to switch roles. The agent proposes relevant
+additional skills or available helpers when useful. You choose which it uses.
+
+Both reviewers default to staged, unstaged and new non-ignored files. With a clean
+working tree, choose the comparison to review. Chief Reviewer offers to add
+the task, plan or prior report if you have supplied only changes. You can
+also explicitly ask for a changes-only review.
+
+See [host verification](docs/compatibility/2026-11-11-provider-capabilities.md#standalone-roles-2026-12-02)
+for tested versions. For a managed run with Orca, see [Quick start](#quick-start).
 
 ## How it works
 
@@ -224,8 +297,8 @@ Alternative: install into every agent the `skills` CLI supports.
 npx skills add Salesao/orca-pod -g --all && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
 ```
 
-`--all` means every skill for every supported agent (about 79 today), so it creates `orca-pod`,
-`orca-pod-setup`, `plan-blitz`, `orca-pod-memory` and `orca-pod-form` links in each agent's skills folder, over 100 links in folders of tools you may not use. It also
+`--all` means every skill for every supported agent (about 79 today), so it creates `orca-pod` and
+other skill links in each agent's skills folder, including the four standalone roles. It also
 reports a few agents without global-install support as failed; ignore those lines.
 
 `npx skills add Salesao/orca-pod --list` shows what is in the repository without installing anything. Start a new
