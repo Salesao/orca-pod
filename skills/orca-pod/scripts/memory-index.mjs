@@ -1,11 +1,11 @@
+import { chunkSource, sourceFields, splitVersion } from './memory-chunks.mjs';
+import { buildKnowledge, knowledgeVersion } from './memory-knowledge.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { localPath, readLocalFile } from './memory-files.mjs';
 
 const indexPath = '.orca-pod/memory/.index/index.json';
-const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase();
-const words = value => normalize(value).match(/[\p{L}\p{N}_]+/gu) ?? [];
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 function listFiles(root, rel, out) {
   let dir;
@@ -32,32 +32,99 @@ export function collectCorpus(root) {
       if (ent.isFile() && !ent.isSymbolicLink() && ent.name.endsWith('.json')) files.push(`${recordsDir}/${ent.name}`);
     }
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  return files.sort().map(relative => {
-    const bytes = readLocalFile(root, relative), content = bytes.toString('utf8');
-    let record = null;
-    if (relative.startsWith(`${recordsDir}/`)) {
-      try { record = JSON.parse(content); } catch (error) { throw new Error(`Invalid record ${relative}: ${error.message}`); }
-    }
-    const kind = record ? 'record' : relative.startsWith('.orca-pod/memory/') ? 'memory' : relative.startsWith('.orca-pod/reports/') ? 'report' : relative.includes('/specs/') ? 'spec' : relative.includes('/plans/') ? 'plan' : 'document';
-    const tags = record?.tags ?? (()=>{ const match = /^tags: (\[.*\])$/m.exec(content); try { return match ? JSON.parse(match[1]) : []; } catch { return []; } })();
-    return {id:record ? `record:${record.taskId}` : `file:${relative}`,path:relative,kind,text:content,title:record?.title ?? extractTitle(content,path.basename(relative)),tags:Array.isArray(tags)?tags:[],summary:record?.summary ?? '',date:record?.recordedAt ?? fs.statSync(localPath(root,relative,{kind:'file'})).mtime.toISOString(),fingerprint:hash(bytes),verification:record?.verification ?? 'unknown',outcome:record?.outcome ?? 'unknown',pipeline:record?.pipeline ?? null,supersedes:record?.supersedes ?? []};
-  });
+  return files.sort().map(relative => readSource(root,relative));
 }
-export function buildIndex(sources, previous = null) {
-  const old = new Map((previous?.sources ?? []).map(source=>[source.id, source]));
+
+function readSource(root,relative) {
+  const recordsDir = '.orca-pod/memory/records';
+  const bytes = readLocalFile(root, relative), content = bytes.toString('utf8');
+  if (!Buffer.from(content).equals(bytes)) throw new Error('Invalid UTF-8 memory source: '+relative);
+  let record = null;
+  if (relative.startsWith(`${recordsDir}/`)) {
+    try { record = JSON.parse(content); } catch (error) { throw new Error(`Invalid record ${relative}: ${error.message}`); }
+  }
+  const kind = record ? 'record' : relative.startsWith('.orca-pod/memory/') ? 'memory' : relative.startsWith('.orca-pod/reports/') ? 'report' : relative.includes('/specs/') ? 'spec' : relative.includes('/plans/') ? 'plan' : 'document';
+  const tags = record?.tags ?? (()=>{ const match = /^tags: (\[.*\])$/m.exec(content); try { return match ? JSON.parse(match[1]) : []; } catch { return []; } })();
+  return {id:record ? `record:${record.taskId}` : `file:${relative}`,path:relative,kind,text:content,title:record?.title ?? extractTitle(content,path.basename(relative)),tags:Array.isArray(tags)?tags:[],summary:record?.summary ?? '',date:record?.recordedAt ?? fs.statSync(localPath(root,relative,{kind:'file'})).mtime.toISOString(),fingerprint:hash(bytes),verification:record?.verification ?? 'unknown',outcome:record?.outcome ?? 'unknown',pipeline:record?.pipeline ?? null,supersedes:record?.supersedes ?? []};
+}
+
+// Resolve full IDs only within the same namespace as collectCorpus. Never open an
+// arbitrary path from an index, even when a stale entry claims it is a report.
+export function readById(root,id) {
+  let relative;
+  if (/^record:[A-Za-z0-9_-]{1,120}$/.test(id)) {
+    relative = '.orca-pod/memory/records/'+id.slice(7)+'.json';
+  } else if (id.startsWith('file:')) {
+    relative = id.slice(5);
+    const base = ['docs/superpowers/', '.orca-pod/memory/', '.orca-pod/reports/'].find(p=>relative.startsWith(p));
+    if (!base || !/\.md$/i.test(relative)) return null;
+    const parts=relative.slice(base.length).split('/');
+    if (parts.some(x=>!x || x.startsWith('.') || x.includes('\\'))) return null;
+    if (base==='.orca-pod/reports/' && parts.some(x=>['snapshot','snapshots','baseline'].includes(x))) return null;
+  } else return null;
+  try {
+    const source=readSource(root,relative);
+    return source.id===id ? source : null;
+  } catch(e) { if(e.code==='ENOENT') return null; throw e; }
+}
+// The compact JSON header holds the timestamp and optional vector manifest.
+// Everything after contentDigest is an immutable payload. Verify its original
+// bytes without building a second JSON string on every read.
+function validDigest(data,bytes) {
+  if (!/^[a-f0-9]{64}$/.test(data.contentDigest)) return false;
+  const marker = Buffer.from('"contentDigest":"'+data.contentDigest+'",');
+  const at = bytes.indexOf(marker);
+  if (at<0) return false;
+  const end = bytes.at(-1)===10 ? bytes.length-1 : bytes.length;
+  return hash(bytes.subarray(at+marker.length,end))===data.contentDigest;
+}
+
+export function buildIndex(sources, previous = null, {whole=false}={}) {
+  const prior = previous?.schemaVersion===2 && previous.storageVersion===2 && previous.splitVersion===splitVersion && previous.whole===whole ? previous : null;
+  const old = new Map((prior?.sources ?? []).map(s=>[s.id,s]));
   const indexed = sources.map(source=>{
-    const prior = old.get(source.id);
-    if (prior && prior.fingerprint === source.fingerprint && prior.path === source.path && prior.kind === source.kind && prior.search) return prior;
-    return {...source, search:{title:normalize(source.title),tags:normalize(source.tags.join(' ')),summary:normalize(source.summary),body:normalize(source.text)}};
+    const prev = old.get(source.id);
+    if (prev && prev.path===source.path && prev.fingerprint===source.fingerprint && prev.date===source.date) return prev;
+    const searchFields=sourceFields(source);
+    const chunks=chunkSource(source,whole,searchFields);
+    return {...source,searchFields,chunks};
   });
-  if (previous?.schemaVersion === 1 && previous?.algorithmVersion === 1 && JSON.stringify(indexed) === JSON.stringify(previous.sources)) return previous;
-  return {schemaVersion:1,algorithmVersion:1,generatedAt:new Date().toISOString(),sources:indexed};
+  if (prior?.knowledgeVersion===knowledgeVersion && prior.sources.length===indexed.length &&
+      indexed.every((s,i)=>s===prior.sources[i])) return prior;
+  if (new Set(indexed.map(s=>s.id)).size!==indexed.length) throw new Error('Duplicate memory source ID');
+  const payload={schemaVersion:2,algorithmVersion:2,storageVersion:2,splitVersion,knowledgeVersion,whole,
+    sources:indexed,...buildKnowledge(indexed)};
+  const contentDigest=hash(JSON.stringify(payload).slice(1));
+  return {generatedAt:new Date().toISOString(),contentDigest,...payload};
+}
+
+function validField(f) {
+  return Array.isArray(f) && f.every(item=>Array.isArray(item) && typeof item[0]==='string' &&
+    Number.isInteger(item[1]) && item[1]>0);
+}
+function validChunk(c,text,columns) {
+  return c && Number.isInteger(c.from) && Number.isInteger(c.to) && c.from>=0 && c.to<=text.length &&
+    c.to>=c.from && c.start>0 && c.end>=c.start && Array.isArray(c.section) &&
+    (c.heading===undefined || (Number.isInteger(c.heading) && c.heading>=3 && c.heading<columns)) &&
+    validField(c.terms);
+}
+function compatible(data,bytes) {
+  if (!Array.isArray(data?.sources)) return false;
+  const old = data.schemaVersion===1 && data.algorithmVersion===1;
+  if (!old && (data.schemaVersion!==2 || data.algorithmVersion!==2 || data.storageVersion!==2 ||
+      data.splitVersion!==splitVersion || data.knowledgeVersion!==knowledgeVersion || typeof data.whole!=='boolean' ||
+      !data.graph || !Array.isArray(data.topics) || !Array.isArray(data.conflicts) || !validDigest(data,bytes))) return false;
+  return data.sources.every(s=>s && typeof s.id==='string' && typeof s.path==='string' && typeof s.text==='string' &&
+    hash(s.text)===s.fingerprint && (old ? typeof s.search?.body==='string' :
+      Array.isArray(data.graph[s.id]) && Array.isArray(s.searchFields) && s.searchFields.length>=3 &&
+      s.searchFields.every(validField) && Array.isArray(s.chunks) && s.chunks.length &&
+      s.chunks.every(c=>validChunk(c,s.text,s.searchFields.length))));
 }
 export function readIndex(root) {
-  let data;
-  try { data = JSON.parse(readLocalFile(root,indexPath).toString('utf8')); }
+  let data,bytes;
+  try { bytes=readLocalFile(root,indexPath); data=JSON.parse(bytes.toString('utf8')); }
   catch (e) { throw new Error(`Index unavailable or invalid: ${e.message}; ask the authorized writer to run memory-sync.mjs --index-only.`); }
-  if (!data || data.schemaVersion !== 1 || data.algorithmVersion !== 1 || !Array.isArray(data.sources) || data.sources.some(s=>!s || typeof s.id !== 'string' || typeof s.path !== 'string' || !s.search || typeof s.search.body !== 'string')) throw new Error('Incompatible search index; ask the authorized writer to run memory-sync.mjs --index-only.');
+  if (!compatible(data,bytes)) throw new Error('Incompatible search index; ask the authorized writer to run memory-sync.mjs --index-only.');
   return data;
 }
 export function checkFreshness(root,index,sources=collectCorpus(root)) {
@@ -68,21 +135,10 @@ export function checkFreshness(root,index,sources=collectCorpus(root)) {
   for (const [id,s] of current) if (!previous.has(id)) added.push(s.path);
   return {stale:!!(changed.length+missing.length+added.length),changed,missing,added};
 }
-export function searchIndex(index,query,limit=8) {
-  const tokens = [...new Set(words(query))], phrase=normalize(query).trim();
-  if (!tokens.length) return [];
-  const weights={title:6,tags:5,summary:4,body:1};
-  const results=[];
-  for (const source of index.sources) {
-    const fields=source.search;
-    const match=(field,token)=>{const all=words(field);return all.includes(token) || (token.length>=3 && field.includes(token));};
-    if (!tokens.every(token=>Object.keys(weights).some(key=>match(fields[key] ?? '',token)))) continue;
-    const exact=Object.keys(weights).some(key=>(fields[key]??'').includes(phrase)) ? 1 : 0;
-    let score=0; for (const [key,weight] of Object.entries(weights)) for (const token of tokens) if(match(fields[key]??'',token)) score+=weight;
-    const taskId=source.id.startsWith('record:') ? source.id.slice(7) : null;
-    const supersededBy=taskId ? index.sources.filter(s=>Array.isArray(s.supersedes) && s.supersedes.includes(taskId)).map(s=>s.id) : [];
-    results.push({id:source.id,path:source.path,kind:source.kind,title:source.title,excerpt:(source.summary || source.text.replace(/\s+/g,' ').trim()).slice(0,300),date:source.date,verification:source.verification,outcome:source.outcome,report:source.pipeline?.report ?? null,supersedes:source.supersedes ?? [],supersededBy,score,exact});
-  }
-  results.sort((a,b)=>b.exact-a.exact || b.score-a.score || String(b.date).localeCompare(String(a.date)) || a.id.localeCompare(b.id));
-  return results.slice(0,limit);
+// A v1 snapshot stays read-only. Rank its original text, never live additions
+// or the obsolete all-terms fields. Writers always rebuild from current files.
+export function forSearch(index) {
+  if (index.schemaVersion !== 1) return index;
+  const sources = index.sources.map(({search, ...source}) => source);
+  return {...buildIndex(sources), generatedAt: index.generatedAt};
 }

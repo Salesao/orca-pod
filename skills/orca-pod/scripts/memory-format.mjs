@@ -59,10 +59,14 @@ function parsePage(relative, value, delta, errors) {
 }
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).filter(k => k !== 'recordedAt').sort().map(k => [k, canonical(value[k])]));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])]));
   return value;
 }
-export function sameRecordPayload(a,b) { return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b)); }
+// Only the writer's top-level timestamp is generated during publication.
+export function sameRecordPayload(a,b) {
+  const payload = ({recordedAt, ...fields}) => JSON.stringify(canonical(fields));
+  return payload(a) === payload(b);
+}
 export function validateRecord(record, {root, existingRecords = [], historical = false} = {}) {
   const errors = [], warnings = [], rel = `${base}/records/${record?.taskId ?? '?'} .json`.replace(' .json','.json');
   const add = message => errors.push(issue(rel,message));
