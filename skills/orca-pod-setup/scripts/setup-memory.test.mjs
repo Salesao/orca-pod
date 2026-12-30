@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {startPipelineForm, buildYaml} from './pipeline-form.mjs';
 import {memoryReceipt} from './setup-memory.mjs';
 import {readIndex} from '../../orca-pod/scripts/memory-index.mjs';
+import {readSelection,saveSelection} from '../../orca-pod/scripts/memory-model.mjs';
+import {syncIndex} from '../../orca-pod/scripts/memory-sync.mjs';
 import {acquireMemoryLock} from '../../orca-pod/scripts/memory-files.mjs';
 
 const models = [{program:'claude-code', id:'opus', levels:['high']}];
@@ -34,10 +36,12 @@ function fixture(t) {
   const targetPath = join(dir,'orca-pod.yaml');
   const index = join(dir,'memory/.index/index.json');
   const run = (file,...args) => spawnSync(process.execPath,[file,...args],{cwd:root, encoding:'utf8'});
-  const apply = ({mode, receipt}) => run(script,mode,receipt);
+  const apply = ({mode, receipt, device}) => run(script,mode,receipt,...(device ? [device] : []));
   const choice = (mode, previous='basic', yaml=buildYaml(formData)) => {
     fs.writeFileSync(targetPath,yaml);
-    return {mode,receipt:memoryReceipt(root,previous,mode,yaml)};
+    const current = readSelection(root);
+    assert.equal(current.mode,previous);
+    return {mode,receipt:memoryReceipt(root,current,mode,yaml)};
   };
   async function open(full = true) {
     const form = await startPipelineForm({memoryRoot:full ? root : undefined, models,targetPath,timeout:15});
@@ -55,7 +59,10 @@ function fixture(t) {
 test('full form binds the mode to the saved YAML, outside profiles and role settings', async t => {
   const {open,root,home,index,targetPath,apply} = fixture(t);
   const {data,post,result} = await open();
-  assert.deepEqual(data.memory,{mode:'basic',installed:false});
+  assert.equal(data.memory.mode,'basic');
+  assert.equal(data.memory.installed,false);
+  assert.equal(data.memory.device,'auto');
+  assert.equal(data.memory.devices[0].id,'cpu');
   for (const memoryMode of ['legacy','other',null,{},['local']]) {
     assert.equal((await post({...formData,memoryMode})).status,400);
   }
@@ -76,6 +83,33 @@ test('full form binds the mode to the saved YAML, outside profiles and role sett
   assert.equal(readIndex(root).schemaVersion,2);
   assert.equal(JSON.parse(apply(outcome.memory).stdout).index,'unchanged');
   assert.equal(fs.existsSync(home),false);
+});
+
+test('device choices are restricted to this full form and bound to the exact settings', async t => {
+  const {open,home,targetPath,apply,run,root,choice} = fixture(t);
+  const {post,result} = await open();
+  for (const memoryDevice of [null, [], {}, 'gpu', 'dml:999', 'cpu --help']) {
+    assert.equal((await post({...formData,memoryMode:'local',memoryDevice})).status,400);
+  }
+  assert.equal((await post({...formData,memoryMode:'basic',memoryDevice:'cpu'})).status,400);
+  assert.equal((await post({...formData,memoryDevice:'cpu'})).status,400);
+  assert.equal((await post({...formData,memoryMode:'local',memoryDevice:'cpu'})).status,200);
+  const {memory,yaml,settings} = await result;
+  assert.equal(memory.device,'cpu');
+  assert.doesNotMatch(yaml+JSON.stringify(settings),/memoryDevice|cpu|e5-small/);
+  fs.writeFileSync(targetPath,yaml);
+  assert.match(apply({...memory,device:'auto'}).stderr,/changed/);
+  assert.match(apply({...memory,device:'dml:999'}).stderr,/unavailable/);
+  assert.ok(!fs.existsSync(home));
+  assert.equal(run(model,'use','local','cpu').status,0);
+  const earlier = choice('basic','local',yaml);
+  assert.equal(readSelection(root).preference,'cpu');
+  assert.equal(run(model,'use','local','auto').status,0);
+  assert.equal(readSelection(root).preference,'auto');
+  assert.match(apply(earlier).stderr,/changed/);
+  const editor = await open(false);
+  assert.equal((await editor.post({...formData,memoryDevice:'auto'})).status,400);
+  await editor.post({},'/cancel');
 });
 
 test('YAML-only, cancellation and rejected submissions cannot request installation', async t => {
@@ -143,10 +177,20 @@ if (process.env.ORCA_TEST_MODELS === '1') {
     assert.equal(data.memory.installed,true);
     await post({...formData,memoryMode:'local'});
     const {memory,yaml} = await result;
+    assert.equal(memory.device,'auto');
     fs.writeFileSync(targetPath,yaml);
     const first = apply(memory);
     assert.equal(first.status,0,first.stderr);
     assert.ok(JSON.parse(first.stdout).encoded>0);
+    const initial = JSON.parse(first.stdout);
+    assert.equal(initial.benchmark.cached,false);
+    assert.equal(initial.benchmark.device,initial.device);
+    assert.ok(initial.benchmark.results[0].queryMs>0);
+    assert.equal(readSelection(root).preference,'auto');
+    const reopened = await open();
+    assert.equal(reopened.data.memory.recommended,initial.device);
+    assert.equal(reopened.data.memory.device,'auto');
+    await reopened.post({},'/cancel');
     assert.ok(readIndex(root).vectors.hashes.length>0);
     assert.equal(JSON.parse(apply(choice('local','local')).stdout).encoded,0);
     const weight = join(home,'models/G_E5/onnx/model_quantized.onnx');
@@ -156,10 +200,37 @@ if (process.env.ORCA_TEST_MODELS === '1') {
     fs.writeFileSync(join(second,'.orca-pod/orca-pod.yaml'),yaml);
     fs.mkdirSync(join(second,'docs/superpowers'),{recursive:true});
     fs.writeFileSync(join(second,'docs/superpowers/second.md'),'# Only in the second project');
-    const other = spawnSync(process.execPath,[script,'local',memoryReceipt(second,'basic','local',yaml)],
+    const other = spawnSync(process.execPath,[script,'local',memoryReceipt(second,readSelection(second),'local',yaml)],
       {cwd:second,encoding:'utf8'});
     assert.equal(other.status,0,other.stderr);
     assert.equal(JSON.parse(other.stdout).model,'already installed');
+    assert.equal(JSON.parse(other.stdout).benchmark.cached,true);
+    const manual = await open();
+    await manual.post({...formData,memoryMode:'local',memoryDevice:'cpu'});
+    const submission = await manual.result;
+    fs.writeFileSync(targetPath,submission.yaml);
+    const changed = apply(submission.memory);
+    assert.equal(changed.status,0,changed.stderr);
+    assert.equal(readSelection(root).preference,'cpu');
+    assert.equal(readSelection(second).preference,'auto');
+    assert.equal(JSON.parse(changed.stdout).benchmark,undefined);
+    // A provider that is not available on this OS must not overwrite a manual
+    // setup. Auto can rebuild the CPU space and report the change instead.
+    const unavailable = process.platform === 'win32' ? 'coreml' : 'dml:0';
+    const manualSetting = {mode:'local',id:'e5-small',preference:unavailable,device:unavailable};
+    const previous = readIndex(root);
+    await assert.rejects(syncIndex(root,{setup:{setting:manualSetting,beforePublish:()=>assert.fail()}}),/ONNX/);
+    assert.deepEqual(readIndex(root),previous);
+    saveSelection(root,{...manualSetting,preference:'auto'});
+    const {diagnostics} = await syncIndex(root,{});
+    assert.equal(diagnostics.device,'cpu');
+    assert.match(diagnostics.reason,/using CPU/);
+    assert.equal(readSelection(root).device,'cpu');
+    assert.equal(readSelection(root).preference,'auto');
+    saveSelection(root,{...manualSetting,preference:'cpu',device:'cpu'});
+    const prefilled = await open();
+    assert.equal(prefilled.data.memory.device,'cpu');
+    await prefilled.post({},'/cancel');
     assert.equal(fs.statSync(weight).ino,before.ino);
     assert.equal(fs.statSync(weight).mtimeMs,before.mtimeMs);
     assert.equal(readIndex(second).sources.length,readIndex(root).sources.length+1);

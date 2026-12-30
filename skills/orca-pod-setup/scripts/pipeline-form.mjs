@@ -256,7 +256,8 @@ export async function startPipelineForm({ memoryRoot, models, sources = [], prov
       levels: availableProviders.get(program)?.capabilities?.reasoning?.levels ?? [],
       count: models.filter((m) => m.program === program).length }));
   // The host supplies the actual worktree. A YAML-only editor never reads memory.
-  const memory = memoryRoot ? memoryPrefill(memoryRoot) : null;
+  const snapshot = memoryRoot ? memoryPrefill(memoryRoot) : null;
+  const memory = snapshot?.data ?? null;
   const data = {
     memory, models, programs, programLabels: PROGRAMS, sources: [...sources, ...providers.flatMap(({ warning }) => warning ? [warning] : [])], targetPath, profileUpgrade, roleAgents: ROLE_AGENTS, presetHelperNames: PRESET_HELPER_NAMES, pre: prefill(currentYaml),
     limits: { maxProfiles: MAX_PROFILES, maxRoleSpecializations: MAX_ROLE_SPECIALIZATIONS, maxSubagentsDefault: MAX_SUBAGENTS_DEFAULT, maxSubagentsLimit: MAX_SUBAGENTS_LIMIT },
@@ -344,14 +345,21 @@ export async function startPipelineForm({ memoryRoot, models, sources = [], prov
         const submitted = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         // The form sends its UI language (the lang field); an unknown or missing value means English.
         const errors = validateServer(submitted, models, submitted?.lang, providers);
-        if (!memory && submitted?.memoryMode !== undefined) errors.push(t(submitted.lang, 'srv.memoryDisabled'));
+        const device = submitted?.memoryDevice;
+        if (!memory && (submitted?.memoryMode !== undefined || device !== undefined)) errors.push(t(submitted.lang, 'srv.memoryDisabled'));
+        if (device !== undefined && (submitted.memoryMode !== 'local' ||
+            (device !== 'auto' && !memory?.devices.some(d=>d.id === device)))) errors.push(t(submitted.lang,'srv.memoryDevice'));
         if (errors.length) return json(400, { error: errors.join('; ') });
         const settings = pickSettings(submitted, models);
         const yaml = buildYaml(settings);
-        const choice = memory && submitted.memoryMode !== undefined
-          ? { mode: submitted.memoryMode, receipt: memoryReceipt(memoryRoot, memory.mode, submitted.memoryMode, yaml) }
-          : undefined;
-        json(200, { path: targetPath, yaml, memoryMode: choice?.mode });
+        let choice;
+        if (memory && submitted.memoryMode !== undefined) {
+          const mode = submitted.memoryMode;
+          const preference = mode === 'local' ? (device ?? 'auto') : undefined;
+          choice = {mode, ...(preference && {device:preference}),
+            receipt:memoryReceipt(memoryRoot,snapshot.current,mode,yaml,preference,snapshot.inventory)};
+        }
+        json(200, { path: targetPath, yaml, memoryMode: choice?.mode, memoryDevice:choice?.device });
         finish({ status: 'submitted', settings, yaml, ...(choice && {memory: choice}) });
       } catch (error) { json(400, { error: error.message || String(error) }); }
     });

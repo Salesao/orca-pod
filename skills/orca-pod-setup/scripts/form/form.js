@@ -809,6 +809,7 @@ async function submit() {
     activeProfile: profiles.find(isDefault).name,
     language: $('language').value,
     ...(D.memory && { memoryMode: $('memory-local').checked ? 'local' : 'basic' }),
+    ...(D.memory && $('memory-local').checked && { memoryDevice: $('memory-device').value }),
     // The server answers validation errors in the UI language.
     lang,
     profiles: profiles.map((profile) => {
@@ -828,7 +829,8 @@ async function submit() {
   try {
     const out = await post('/generate', payload);
     if (out.memoryMode) {
-      $('done-memory').textContent = tr('memory.done', { mode: out.memoryMode === 'local' ? 'Local AI' : 'Basic' });
+      const mode = out.memoryMode === 'local' ? 'Local AI · ' + deviceName(out.memoryDevice) : 'Basic';
+      $('done-memory').textContent = tr('memory.done', {mode});
       $('done-memory').hidden = false;
     }
     $('done-path').textContent = out.path;
@@ -896,10 +898,32 @@ function fillLanguageSelect() {
   if (!items.some(([value]) => value === initial)) items.push([initial, initial]);
   fillSelect($('language'), items, $('language').value || initial);
 }
+function deviceName(id) {
+  if (id === 'auto') return tr('memory.auto');
+  const device = D.memory.devices.find(d => d.id === id);
+  if (!device) return tr('memory.unavailable');
+  if (id === 'coreml') return device.name;
+  return (id === 'cpu' ? 'CPU' : 'GPU ' + id.slice(4)) + ' · ' + device.name;
+}
 function renderMemory() {
   if (!D.memory) return;
+  const {devices, device, recommended, discoveryFailed} = D.memory;
+  const select = $('memory-device');
+  const choice = select.value || device;
+  const items = ['auto', ...devices.map(d=>d.id)].map(id=>[id,deviceName(id)]);
+  const missing = !items.some(([id])=>id === choice);
+  if (missing) items.push([choice,tr('memory.unavailable'),true]);
+  fillSelect(select, items, choice);
+  const local = $('memory-local').checked;
+  $('memory-device-panel').hidden = !local;
+  select.disabled = !local;
+  const hint = missing ? 'memory.unavailable' : choice === 'auto'
+    ? recommended ? 'memory.cached' : 'memory.benchmark'
+    : choice === 'cpu' ? 'memory.cpu' : choice === 'coreml' ? 'memory.coreml' : 'memory.directml';
+  $('memory-device-help').textContent = tr(hint,{device:deviceName(recommended)}) +
+    (discoveryFailed ? ' ' + tr('memory.discoveryFailed') : '');
   $('memory-model').textContent = tr(D.memory.installed ? 'memory.installed' : 'memory.size');
-  const action = $('memory-local').checked
+  const action = local
     ? (D.memory.installed ? 'memory.reuse' : 'memory.install')
     : (D.memory.mode === 'local' ? 'memory.remove' : 'memory.keepBasic');
   $('memory-action').textContent = tr(action);

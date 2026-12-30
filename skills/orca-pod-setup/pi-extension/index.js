@@ -57,6 +57,7 @@ function formOutputSchema(Type) {
     yaml: Type.Optional(Type.String()),
     memory: Type.Optional(Type.Object({
       mode: Type.Union([Type.Literal('basic'), Type.Literal('local')]), receipt: Type.String(),
+      device: Type.Optional(Type.String()),
     })),
     settings: Type.Optional(Type.Object({
       activeProfile: Type.String(),
@@ -107,7 +108,7 @@ function toolResult(data, formOnly = false) {
       formOnly
         ? 'Continue the orca-pod-form skill: validate and save the submitted YAML using its safe form-only workflow; do not run the full setup.'
         : 'Continue the orca-pod-setup skill: re-read the target file and compare the SHA-256 (if it does not match, show the difference and ask the user what to do), show “was → now” per profile, write the whole YAML (comments in the old file are not carried over — say so if there were any) and run launch-provider.mjs --profiles — all profiles must be valid.',
-      ...(data.memory ? [`After saving and validating, run setup-memory.mjs ${data.memory.mode} ${data.memory.receipt} from the project root as described in step 6.`] : []),
+      ...(data.memory ? [`After saving and validating, run setup-memory.mjs ${data.memory.mode} ${data.memory.receipt}${data.memory.device ? ' ' + data.memory.device : ''} from the project root as described in step 6.`] : []),
       '',
       '```yaml', data.yaml.trimEnd(), '```',
     ].join('\n');

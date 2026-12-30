@@ -70,18 +70,28 @@
           <span class="memory-card">
             <strong id="basic-label">Basic</strong>
             <span class="memory-tag" data-i18n="memory.default">Default</span>
-            <span class="memory-help" id="basic-help" data-i18n="memory.basic">Find keywords, symbols and sections. No model download.</span>
+            <span class="memory-help" id="basic-help" data-i18n="memory.basic">Find keywords, error codes and function names. No model download.</span>
           </span>
         </label>
         <label class="memory-option">
           <input type="radio" name="memory" id="memory-local" value="local" aria-labelledby="local-label" aria-describedby="local-help memory-model">
           <span class="memory-card">
             <strong id="local-label">Local AI</strong>
-            <span class="memory-tag">E5-small · CPU</span>
-            <span class="memory-help" id="local-help" data-i18n="memory.local">Also find paraphrases and matches across languages.</span>
+            <span class="memory-tag">E5-small</span>
+            <span class="memory-help" id="local-help" data-i18n="memory.local">Adds semantic search for paraphrases and other languages.</span>
             <span id="memory-model" class="memory-size"></span>
           </span>
         </label>
+      </div>
+      <details class="memory-comparison">
+        <summary data-i18n="memory.comparison">Our test · Relevant source in the top 5 · Basic 62/100 · Local AI 95/100</summary>
+        <p data-i18n="memory.sample">Both modes searched 120 documents. Of 100 questions with known answers, Basic ranked a relevant source first 51 times and Local AI 79 times.</p>
+        <p data-i18n="memory.caution">For 20 more questions with no answer in the documents, Basic returned matches 11 times and Local AI 20 times. Check the cited lines.</p>
+      </details>
+      <div id="memory-device-panel" hidden>
+        <label class="form-label" for="memory-device" data-i18n="memory.device">Compute device</label>
+        <select class="form-select" id="memory-device" aria-describedby="memory-device-help" disabled></select>
+        <div class="form-text" id="memory-device-help" role="status"></div>
       </div>
       <p id="memory-action" class="form-text mb-0" role="status" aria-live="polite"></p>
     </section>

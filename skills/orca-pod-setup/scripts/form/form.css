@@ -237,6 +237,11 @@ body {
 .memory-tag, .memory-size { font-size: .8125rem; color: var(--app-fg-muted); }
 .memory-option input:checked + .memory-card .memory-tag { color: var(--app-accent-hover); }
 .memory-help { flex-basis: 100%; font-size: .9rem; color: var(--bs-code-color); }
+.memory-comparison { margin-top: var(--space-3); font-size: .875rem; }
+.memory-comparison summary { cursor: pointer; font-weight: 500; }
+.memory-comparison p { margin: var(--space-2) 0 0; color: var(--app-fg-muted); }
+#memory-device-panel { margin-top: var(--space-4); }
+#memory-device { max-width: 34rem; }
 #memory-action { margin-top: var(--space-3); }
 
 /* ── form controls ── */

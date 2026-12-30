@@ -366,11 +366,12 @@ test("Pi full setup passes a separate memory choice to the post-save step", () =
   const {origin, search} = new URL(form.url);
   const data = await (await fetch(origin + "/data" + search)).json();
   assert.equal(data.memory.mode, "basic");
-  assert.equal((await post(form.url, "/generate", {...submission(),memoryMode:"local"})).status,200);
+  assert.equal((await post(form.url, "/generate", {...submission(),memoryMode:"local",memoryDevice:"cpu"})).status,200);
   const done = await form.result;
   assert.equal(done.details.memory.mode,"local");
   assert.match(done.details.memory.receipt,/^[a-f0-9]{64}$/);
-  assert.ok(done.content[0].text.includes("setup-memory.mjs local " + done.details.memory.receipt));
+  assert.equal(done.details.memory.device,"cpu");
+  assert.ok(done.content[0].text.includes("setup-memory.mjs local " + done.details.memory.receipt + " cpu"));
   assert.doesNotMatch(done.details.yaml,/memoryMode|e5-small/);
   assert.ok(!readdirSync(project).includes(".orca-pod"));
 }));
