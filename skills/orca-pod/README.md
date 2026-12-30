@@ -164,4 +164,12 @@ Chat Planners save documents with file tools and request approval in the chat.
 
 ## Project memory
 
-Setup prepares local templates, a search index and managed project instructions. After significant work, use the sibling [orca-pod-memory](../orca-pod-memory/README.md) skill to search, verify sources and synchronize memory with graphify.
+Full setup prepares templates, a derived index and the managed `AGENTS.md`
+block. Basic searches sections by default with no model download.
+Optional Local AI uses multilingual E5-small on CPU. Run `memory-model.mjs list`
+for its requirements. Use `orca-pod-memory-migrate` to upgrade an existing
+project to Basic. Search settings are independent of role models. The
+[memory guide](../orca-pod-memory/README.md) covers offline installation,
+source verification, upgrades and rollback. During review keep memory, indexes,
+caches and graphs read-only. In the pipeline Implementer owns the sync after
+acceptance, subject to the applicable final verdict.

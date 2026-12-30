@@ -87,9 +87,9 @@ function withHome(run) {
 }
 
 const PI_BOOTSTRAP = 'node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"';
-const TARGETED_INSTALL = 'npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-form -a claude-code codex pi qoder && ' + PI_BOOTSTRAP;
+const TARGETED_INSTALL = 'npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && ' + PI_BOOTSTRAP;
 const ALL_INSTALL = 'npx skills add Salesao/orca-pod -g --all && ' + PI_BOOTSTRAP;
-const REMOVE = "npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-form -g -y";
+const REMOVE = "npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -g -y";
 
 /** Every markdown document of the skills plus the root README (the docs a newcomer can read). */
 function markdownDocs(dir = join(ROOT, "skills")) {
@@ -158,6 +158,7 @@ test("the root README links to the five skill READMEs, their SKILL.md files, the
     "skills/plan-blitz/SKILL.md",
     "skills/orca-pod-memory/README.md",
     "skills/orca-pod-memory/SKILL.md",
+    "skills/orca-pod-memory-migrate/SKILL.md",
     "skills/orca-pod-form/README.md",
     "skills/orca-pod-form/SKILL.md",
     "skills/orca-pod-setup/references/settings.md",
@@ -432,8 +433,8 @@ test(".gitignore keeps the service folders out of the repository", () => {
   for (const entry of ["node_modules/", ".orca-pod/"]) assert.ok(lines.includes(entry), `.gitignore should list ${entry}`);
 });
 
-test("the five skills have the files `npx skills` needs: SKILL.md with name and description", () => {
-  for (const skill of ["orca-pod", "orca-pod-setup", "plan-blitz", "orca-pod-memory", "orca-pod-form"]) {
+test("the six skills have the files `npx skills` needs: SKILL.md with name and description", () => {
+  for (const skill of ["orca-pod", "orca-pod-setup", "plan-blitz", "orca-pod-memory", "orca-pod-memory-migrate", "orca-pod-form"]) {
     const text = read(`skills/${skill}/SKILL.md`);
     const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
     assert.ok(front, `skills/${skill}/SKILL.md has no frontmatter`);

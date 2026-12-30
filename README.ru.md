@@ -16,6 +16,7 @@
 <p align="center">
   <a href="#самостоятельные-роли">Самостоятельные роли</a> ·
   <a href="#быстрый-старт">Быстрый старт</a> ·
+  <a href="#память-проекта">Память проекта</a> ·
   <a href="#как-это-работает">Как это работает</a> ·
   <a href="#зачем">Зачем</a> ·
   <a href="#помощники">Помощники</a> ·
@@ -35,13 +36,14 @@
 и добавить **любое количество своих помощников**. Роль помощника и его инструкции задаются прямо в форме вместе
 с моделью и thinking и сохраняются в проекте. Параллельность задаётся отдельно: **6 по умолчанию, диапазон 1–100**.
 
-Для управляемого Pod используются пять скиллов из таблицы. Ещё четыре можно вызвать
+Для управляемого Pod используются шесть скиллов из таблицы. Ещё четыре можно вызвать
 прямо в открытом чате. См. [Самостоятельные роли](#самостоятельные-роли).
 
 | Скилл | Что он делает для вас |
 | --- | --- |
 | [`orca-pod`](skills/orca-pod/README.ru.md) | Запускает задачу. Сессия, из которой вы её запустили, выступает как Coordinator: открывает по одному терминалу Orca на роль и передаёт задачу Planner. |
 | [`orca-pod-setup`](skills/orca-pod-setup/README.ru.md) | Создаёт файл настроек проекта `.orca-pod/orca-pod.yaml` через форму в браузере. |
+| [`orca-pod-memory-migrate`](skills/orca-pod-memory-migrate/SKILL.md) | Показывает изменения и переводит память существующего проекта на Basic. |
 | [`orca-pod-form`](skills/orca-pod-form/README.ru.md) | Повторно открывает форму в настроенном проекте без полного setup. [Инструкция скилла](skills/orca-pod-form/SKILL.md). |
 | [`plan-blitz`](skills/plan-blitz/README.ru.md) | Проводит вас по спецификации или плану перед утверждением; вопросы с вариантами ответа задаёт только там, где есть настоящий выбор. |
 | [`orca-pod-memory`](skills/orca-pod-memory/README.ru.md) | Хранит знания проекта и результаты задач с локальным поиском. [Инструкция](skills/orca-pod-memory/SKILL.md). |
@@ -53,11 +55,12 @@
 требования перечислены в разделе [Требования](#требования).
 
 ```bash
-npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
+npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
 ```
 
-**2. Настройка.** Откройте проект в агенте и запустите скилл настройки. Он запишет `.orca-pod/orca-pod.yaml`
-через форму в браузере.
+**2. Настройка.** Откройте проект и запустите `orca-pod-setup`. В разделе [«Память проекта»](#память-проекта)
+оставьте **Basic** для поиска по словам или выберите **Local AI** для поиска на разных языках.
+Нажмите «Сгенерировать YAML». Агент сохранит настройки и построит индекс.
 
 **3. Запуск задачи.** Передайте описание или путь к файлу задачи RAF (ваша сырая, неотполированная спецификация
 своими словами; Planner превратит её в нормальную спецификацию и план). Путь важнее текста.
@@ -275,10 +278,10 @@ orca-pod не возобновляет прерванный запуск. Есл
 ## Установка
 
 ```bash
-npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
+npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
 ```
 
-Команда ставит пять скиллов для Claude Code, Codex, Pi и Qoder глобально и без вопросов. Если setup уже выполнен, повторите эту команду установки для обновления скиллов — она не запускает настройку проекта повторно. Оба скилла пайплайна
+Команда ставит шесть скиллов для Claude Code, Codex, Pi и Qoder глобально и без вопросов. Если setup уже выполнен, повторите эту команду установки для обновления скиллов — она не запускает настройку проекта повторно. Оба скилла пайплайна
 обязательны: `orca-pod-setup` ищет `orca-pod` рядом с собой и отказывается стартовать без него, а `orca-pod`
 вызывает `orca-pod-setup`, когда в проекте нет конфига. `plan-blitz` необязателен: без него Planner одной строкой
 предупреждает вас и просит утвердить спецификацию и план обычным текстом.
@@ -292,7 +295,7 @@ npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca
 включая Qoder и OMP. Скилл `orca-pod-form` также работает в Qoder и OMP. До запуска ролей войдите в каждый выбранный CLI; обнаружение каталога проверяет метаданные моделей.
 
 Что она делает: глобальная установка (`-g`) кладёт папки скиллов в `~/.agents/skills/` (`orca-pod`,
-`orca-pod-setup`, `plan-blitz`, `orca-pod-memory`, `orca-pod-form`), откуда их читают Codex и Pi, и создаёт ссылки для Claude Code, например
+`orca-pod-setup`, `plan-blitz`, `orca-pod-memory`, `orca-pod-memory-migrate`, `orca-pod-form`), откуда их читают Codex и Pi, и создаёт ссылки для Claude Code, например
 `~/.claude/skills/orca-pod -> ../../.agents/skills/orca-pod`. Пакеты Pi устанавливаются собственным установщиком Pi.
 
 Альтернатива: установить скиллы для всех агентов, которых поддерживает CLI `skills`.
@@ -370,8 +373,43 @@ pi install npm:pi-task
    отдельная настройка: 6 по умолчанию, диапазон 1–100. См. [Помощники](#помощники).
 6. **Проверьте режим доступа.** Координатор запрашивает поддерживаемый YOLO для терминальных ролей; чаты используют разрешения Orca, а «Полные права» (**Full access**)
    управляют прямыми запусками без координатора. См. [Полный доступ](#полный-доступ).
-7. Нажмите «Сгенерировать YAML». Форма передаст результат агенту, который проверит и сохранит файл; затем скилл
+7. В разделе [«Память проекта»](#память-проекта) выберите **Basic** или **Local AI**. Выбор действует для всех профилей проекта.
+8. Нажмите «Сгенерировать YAML». Форма передаст результат агенту, который проверит и сохранит файл. Затем скилл
    добавит `.orca-pod/` в ваш `.gitignore`, если в проекте он уже есть (сам он его не создаёт).
+
+## Память проекта
+
+Orca Pod 1.4 ищет по заметкам, решениям, планам и отчётам о ревью. В результатах есть ссылки
+на файл и строки источника. По ним можно проверить, что изменилось и какое решение заменило прежнее.
+
+| Режим | Когда использовать | Что установится |
+| --- | --- | --- |
+| **Basic** (по умолчанию) | Найти код ошибки, имя функции или раздел Markdown | Поиск работает локально на Node.js без загрузки модели. |
+| **Local AI** | Найти ту же мысль в другой формулировке или на другом языке | К Basic добавятся multilingual E5-small (ONNX Q8, CPU) и ONNX Runtime. Ollama, Python и API-ключ не нужны. |
+
+Чтобы сменить режим, откройте **`orca-pod-setup` → «Память проекта»**. После нажатия «Сгенерировать YAML»
+агент сохранит и проверит конфигурацию, затем обновит индекс. Выбор действует для этого проекта
+на этом компьютере и не зависит от моделей ролей. Редактор YAML `orca-pod-form` режим памяти не меняет.
+
+**Одна загрузка для всех проектов пользователя.** При первом выборе Local AI агент скачает файлы
+модели (около 135 МБ) и среду выполнения в `~/.orca-pod/models-v1/`. Другие проекты проверят
+и используют эту же копию. Чтобы выбрать другую папку, задайте всем агентам один абсолютный путь
+в `ORCA_MODEL_HOME`. Индекс каждого проекта хранится отдельно в `.orca-pod/memory/.index/`.
+При возврате на Basic удалятся только векторы этого проекта. Общая модель останется на диске.
+
+**Обновление существующего проекта.** Если папки `.orca-pod/memory/` нет, запустите полную настройку.
+Для индекса версии 1.3 обновите скиллы и запустите `orca-pod-memory-migrate` вне ревью. В Codex
+попросите `$orca-pod-memory-migrate` показать изменения, сделать резервную копию памяти и `AGENTS.md`,
+затем перевести проект на Basic. Заметки и записи сохранятся. После глобальной установки
+проверьте результат командой из корня проекта.
+
+```bash
+node "$HOME/.agents/skills/orca-pod/scripts/memory-query.mjs" status
+```
+
+После миграции ожидаются статус `CURRENT`, значение `2` в полях `schemaVersion` и `algorithmVersion`,
+режим `basic` в поле `selection` и ноль векторов. В [руководстве по памяти](skills/orca-pod-memory/README.ru.md)
+есть команды для терминала, инструкции по установке без сети и откату.
 
 ## Помощники
 
@@ -644,13 +682,13 @@ node ~/.agents/skills/orca-pod/scripts/launch-provider.mjs --profiles
 npx skills remove pod-reviewer -g -y
 ```
 
-Удалить пять скиллов управляемого Pod можно одной командой.
+Удалить шесть скиллов управляемого Pod можно одной командой.
 
 ```bash
-npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-form -g -y
+npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -g -y
 ```
 
-Команда удаляет пять скиллов и их ссылки в папках всех агентов, в том числе после установки с `--all`. Если CLI не
+Команда удаляет шесть скиллов и их ссылки в папках всех агентов, в том числе после установки с `--all`. Если CLI не
 запускается, удалите ссылки вручную: сначала выведите их список, потом удалите именно их.
 
 ```bash
@@ -659,7 +697,7 @@ find "$HOME" -maxdepth 5 -type l \( -name 'orca-pod*' -o -name plan-blitz \) \( 
 # 2. проверив список, удалить их
 find "$HOME" -maxdepth 5 -type l \( -name 'orca-pod*' -o -name plan-blitz \) \( -lname '*/.agents/skills/orca-pod*' -o -lname '*/.agents/skills/plan-blitz' \) -delete
 # 3. удалить папки скиллов
-rm -r ~/.agents/skills/orca-pod ~/.agents/skills/orca-pod-setup ~/.agents/skills/orca-pod-memory ~/.agents/skills/orca-pod-form ~/.agents/skills/plan-blitz
+rm -r ~/.agents/skills/orca-pod ~/.agents/skills/orca-pod-setup ~/.agents/skills/orca-pod-memory ~/.agents/skills/orca-pod-memory-migrate ~/.agents/skills/orca-pod-form ~/.agents/skills/plan-blitz
 ```
 
 Настройка также создала ссылки на субагентов и на расширение Pi, а `npx skills remove` их не трогает. Удалите их
@@ -677,7 +715,8 @@ find ~/.claude/agents ~/.pi/agent/agents -maxdepth 1 -type l -lname '*/skills/or
 ещё раз: его скрипт `link-agents.sh` выводит `RELINK` и направляет каждую битую ссылку на текущий скилл. Рабочая
 ссылка на субагента (её использует другая установленная версия) остаётся нетронутой и выводится как `SKIP`.
 
-В ваших проектах остаётся папка `.orca-pod/` (конфиг и отчёты); удалите её, если она не нужна. Правило Codex
+После удаления скиллов в каждом проекте остаётся папка `.orca-pod/` с заметками, записями,
+конфигурацией и отчётами. Перед удалением папки сделайте резервную копию. Общая модель тоже остаётся на диске. Правило Codex
 в `~/.codex/rules/default.rules` остаётся, пока вы не удалите эту строку.
 
 Самостоятельный пакет pi-task управляется отдельно через команды пакетов Pi.

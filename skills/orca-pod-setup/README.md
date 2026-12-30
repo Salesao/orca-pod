@@ -139,6 +139,7 @@ orca-pod-setup/
     ├── ensure-project-instructions.mjs   manages the project memory block in AGENTS.md
     ├── ensure-gitignore.sh               adds .orca-pod/ to the project's .gitignore
     ├── link-pi-extension.sh              connects the extension to Pi
+    ├── setup-memory.mjs                  applies the memory choice after the YAML is saved
     ├── setup-form.mjs                    starts the form for Claude Code and Codex
     ├── pipeline-skill.mjs                checks that orca-pod is installed next to it
     ├── pipeline-form.mjs                 the form server and the save validation
@@ -169,4 +170,30 @@ Chat Planners save documents with file tools and request approval in the chat.
 
 ## Project memory
 
-Setup prepares local templates, a search index and managed project instructions. After significant work, use the sibling [orca-pod-memory](../orca-pod-memory/README.md) skill to search, verify sources and synchronize memory with graphify.
+Run `orca-pod-setup`. Choose a search mode under **Project memory** between
+Language and Profiles, then click **Generate YAML**.
+
+- **Basic** is the default. Switching back removes the project's vectors.
+  Other projects can still use the shared model.
+- **Local AI** adds semantic and cross-language search. On first use the agent
+  downloads E5-small (135 MB) and ONNX Runtime using npm and network access.
+  It runs on CPU without Ollama. Subsequent setup runs reuse installed files
+  and only encode changed inputs.
+
+All projects share `~/.orca-pod/models-v1/models/G_E5/` for the model and
+`~/.orca-pod/models-v1/runtime/` for dependencies. Enabling Local AI in another
+project verifies and reuses those files without downloading them again.
+Each worktree has its own `.orca-pod/memory/.index/`. For a different shared
+directory, set `ORCA_MODEL_HOME` to the same absolute path in every client.
+
+The agent runs `setup-memory.mjs` after saving and validating the YAML.
+Indexing is automatic. Running `setup-form.mjs` alone returns a form result
+for the agent. The browser server does not save settings. The choice lives
+outside YAML and covers all profiles for the current user and worktree.
+The `orca-pod-form` editor only edits YAML. Cancelling leaves memory unchanged.
+
+For an index upgrade without role configuration use `orca-pod-memory-migrate`.
+The [memory guide](../orca-pod-memory/README.md) covers offline installation,
+source verification, upgrades and rollback. During review keep memory, indexes,
+caches and graphs read-only. In the pipeline Implementer owns the sync after
+acceptance, subject to the applicable final verdict.
