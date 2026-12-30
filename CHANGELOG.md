@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.5.0 - 2026-12-30
+
+### Local AI device selection
+
+- In `orca-pod-setup`, choose **Project memory → Local AI → Compute device**.
+  **Automatic** runs a short E5-small benchmark on first use and shares the
+  recommendation across projects. **Basic** remains the default.
+- For a manual choice, select CPU, a listed Windows GPU via DirectML or Apple
+  Core ML on macOS. Setup rebuilds the project’s vectors when the device changes.
+  Projects keep independent preferences and indexes and share one model.
+- Existing 1.4 CPU indexes remain readable. The next setup or index sync
+  resolves Automatic for those projects. Searches never run the benchmark.
+- CPU and Core ML were exercised on macOS. Windows adapter selection has unit
+  coverage. Inference on physical Windows GPUs remains unverified.
+
+### Search quality
+
+- The English and Russian forms compare the two modes on 120 OrcaPod-Search
+  documents. For 100 questions with known answers, Basic found a relevant
+  source in the top five 62 times and Local AI on CPU did so 95 times.
+- For 20 more questions with no answer in the documents, Basic returned
+  matches 11 times and Local AI 20 times. Check the cited lines.
+  The [memory guide](https://github.com/Salesao/orca-pod/blob/v1.5.0/skills/orca-pod-memory/README.md#search-quality-in-the-form)
+  explains how to reproduce the comparison using the original dataset.
+
 ## 1.4.0 - 2026-12-30
 
 ### Project memory
