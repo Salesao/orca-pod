@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0 - 2026-12-30
+
+### Project memory
+
+- **Basic** is the default and downloads no model. It replaces all-terms search
+  with weighted BM25 over Markdown sections. Results include line citations,
+  replacement history, evidence links, topic summaries and possible conflicts.
+- **Local AI** combines Basic with multilingual E5-small (ONNX Q8) on CPU for
+  paraphrases and cross-language search. Projects share one model and runtime
+  under `~/.orca-pod/models-v1/` and keep separate indexes. No Ollama installation
+  or API key is required.
+- Choose a mode in the full English or Russian setup form. After saving and
+  validating the configuration, setup installs E5-small if needed and updates
+  the project index. The YAML-only editor leaves memory untouched.
+- Use `status`, `links` and `topics` in the query CLI. Existing commands,
+  source IDs and JSON result fields remain available. Ranking scores depend
+  on the search mode.
+
+### Upgrading from 1.3
+
+- Use `orca-pod-memory-migrate` outside review to preview changes. Back up
+  your project memory before applying the upgrade to Basic. The migration preserves
+  notes and records and stops if the managed instructions contain manual edits
+  or ambiguous markers. See the [memory guide](https://github.com/Salesao/orca-pod/blob/v1.4.0/skills/orca-pod-memory/README.md)
+  for verification and rollback instructions.
+
 ## 1.3.0 - 2026-12-02
 
 ### Added
