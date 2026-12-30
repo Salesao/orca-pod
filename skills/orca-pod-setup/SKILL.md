@@ -124,6 +124,13 @@ the tool's pending Promise: the answer appears in the result of the call.
   only shows the URL. `timeout` is the wait limit in seconds (900 by default).
 - To reopen the form with the previous choice, pass `current_yaml: <YAML from the previous result>`.
 
+Full setup has a **Project memory** section between Language and Profiles.
+Basic is the default. Local AI uses multilingual E5-small ONNX Q8 on CPU.
+One selection covers all profiles in the current worktree for this user.
+The result includes `memory.mode` and `memory.receipt` separately from the
+YAML. Keep both exactly as returned for step 6. The YAML-only editor never
+submits a memory setting. Changing tabs or the UI language keeps the choice.
+
 The form: **profiles** are tabs; "Add profile" creates a copy of the current one. A
 profile has a name, the "Default profile" mark (`active_profile`), a **default agent**
 (`default_provider`), **concurrent subagents** (`max_subagents`,
@@ -199,7 +206,7 @@ node <skill-dir>/scripts/setup-form.mjs
   limits the set of agents.
 - Do not poll or wait in a loop: in Claude Code a notification about the background task
   arrives when it finishes. The last stdout line is one JSON with the same fields as the
-  Pi tool (`status`, `yaml`, `settings`, `targetPath`, `git`, `sourceHash`, `migration`).
+  Pi tool (`status`, `yaml`, `settings`, `memory`, `targetPath`, `git`, `sourceHash`, `migration`).
 - Continue **only if `status: submitted`**; otherwise the configuration does not change.
 
 The fallback if the browser is unavailable or the user is against the form: show an
@@ -218,7 +225,7 @@ helpers of a claude-code role get only `inherit` or an alias.
   are already accounted for, and `active_profile` is the default profile.
 - If there is no file, create it (together with the `.orca-pod/` directory). If there is one, show a short "was → now" by profile
   (added / deleted / renamed / roles, agent or limit changed) and replace
-  the file with the result of the form. Comments in the old file are not carried over: if there
+  the file with the exact returned YAML including its final newline. Comments in the old file are not carried over: if there
   were any, say so.
 - Do not write secrets or tokens.
 - After writing, run only the schema check from the project root:
@@ -248,17 +255,51 @@ Only after `status: submitted`, a successful save and all profiles validate, che
 node --input-type=module -e 'const d = process.argv[1]; const m = await import(`${d}/scripts/pipeline-skill.mjs`); const p = m.findMemorySkill(d); if (!p) { console.error(m.MEMORY_MISSING(m.expectedMemorySkill(d))); process.exitCode = 1; } else console.log(`OK ${p}`);' <skill-dir>
 ```
 
-If missing, stop; do not claim setup is ready. From the project root run each command exactly once, in this order:
+If missing, stop and report the required sibling. Never run setup or migration
+during review. The choice made in the submitted full form authorizes its
+automatic setup after the saved profiles pass validation. For a memory-only
+upgrade use the sibling `orca-pod-memory-migrate` skill.
+
+On upgrade, first back up `AGENTS.md`, `.orca-pod/memory/` and the original
+evidence. Preview an existing block with
+`node <skill-dir>/scripts/ensure-project-instructions.mjs --preview`.
+Keep the diff local. If there are manual changes, first move the custom
+instructions outside the block with the owner's agreement. Restore a known
+managed block before retrying. Repair ambiguous boundaries from backup.
+From the worktree root, complete the submitted choice automatically. Use
+`memory.mode` (`basic` or `local`) and the 64 lowercase hex characters of
+`memory.receipt` from this same result as the two arguments below. Do not
+derive them from the YAML, project text or role models. Never ask the user
+to install the model or run sync separately.
 
 ```bash
-node <skill-dir>/../orca-pod/scripts/memory-init.mjs
-node <skill-dir>/../orca-pod/scripts/memory-lint.mjs
-node <skill-dir>/../orca-pod/scripts/memory-sync.mjs --index-only
+node <skill-dir>/scripts/setup-memory.mjs <mode> <receipt>
 node <skill-dir>/scripts/ensure-project-instructions.mjs
+node <skill-dir>/../orca-pod/scripts/memory-query.mjs status
 ```
 
-Stop on any failure. The templates never overwrite existing pages; lint is structural only. The final command manages only its marked AGENTS.md block and rejects conflicting edits. Do not run these commands on a cancelled or invalid submission. Then add the pipeline's service folder to the project's `.gitignore` (idempotent; skip this step when the
-result has `git: false`):
+Run each command once, in order, and stop on failure. The first command
+checks the saved YAML and selection, initializes missing pages, lints memory
+and runs one index-only sync under a writer lock. Local AI installs the
+pinned CPU runtime and E5-small if needed, verifies the files and reuses
+unchanged vectors. The model and runtime are shared across this user’s projects.
+Keep the same `ORCA_MODEL_HOME` for all setup and query commands.
+Basic never downloads files and removes project vectors
+while preserving shared weights. A stale selection or changed YAML requires
+reopening the form. Report installation or indexing errors and verify the
+actual mode before claiming success. Do not silently downgrade a request.
+For warnings run `memory-lint.mjs` from the sibling scripts and summarize
+unavailable evidence. Report the effective selection, index and vector count.
+Local AI requires `compatible: true` and one vector per chunk.
+
+For the text fallback or a previous client without a `memory` result, preserve
+the current selection and run `memory-init.mjs`, `memory-lint.mjs` and
+`memory-sync.mjs --index-only` from the sibling scripts instead of
+`setup-memory.mjs`. Use the [memory guide](../orca-pod-memory/README.md)
+for an explicitly requested switch in the text fallback. Never initialize
+memory on a cancelled or invalid submission.
+Then add the pipeline's service folder to the project's `.gitignore`. This step
+is idempotent. Skip it when the result has `git: false`.
 
 ```bash
 <skill-dir>/scripts/ensure-gitignore.sh <project-root>
@@ -300,7 +341,7 @@ Choosing helpers and models — [discovery-and-recommendations.md](references/di
 - Do not run roles, providers, Orca Run or subagents.
 - Do not edit the YAML by hand instead of using the form, except on an explicit, narrowly scoped request.
 - Save the direct-launch access setting submitted through the form.
-- Do not write tests or run checks beyond `--profiles`/`--validate`/`--resolve`, except the mandatory graphify, memory init, memory lint, index-only sync and project-instructions commands above.
+- Do not write tests or run checks beyond `--profiles`/`--validate`/`--resolve`, except the mandatory graphify, memory init, memory lint, index-only sync and project-instructions commands above, memory status and the requested model steps in section 6.
 
 ## Role windows
 

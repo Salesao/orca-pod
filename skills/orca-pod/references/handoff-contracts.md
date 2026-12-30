@@ -27,7 +27,11 @@ messages do not carry it. Each first prompt also carries `MEMORY:` with absolute
 paths to the index, active context and selected pages or records, plus the sibling
 `orca-pod-memory` skill. Roles read these as context, not permissions. `none` does
 not waive mandatory preparation for future runs; a pre-existing run may explicitly
-lack memory without retroactive setup.
+lack memory without retroactive setup. Keep `MEMORY:` paths intact. Carry only
+the decision, primary IDs and lines, scope, verification and open questions in
+the evidence field below. A search score is a ranking signal. Recheck sources
+and newer decisions before acting. During review keep memory, indexes, caches
+and graphs read-only even when the index is stale.
 
 ## Service messages and authority
 
@@ -59,6 +63,7 @@ TASK: <RAF path or the verbatim description, no paraphrase>
 RUN ID: <uuid shared by all roles in this run>
 MEMORY: <comma-separated file list | none>
 MEMORY SKILL: <absolute orca-pod-memory/SKILL.md>
+MEMORY EVIDENCE: <decision, primary IDs and lines, scope, verification, open questions | none>
 CONTEXT: <short Coordinator findings and agreed additional requirements>
 TERMINALS: Planner handle=<...> (yours — pass it to Implementer); Implementer handle=<...>; Reviewer handle=<...|not configured>; Chief Reviewer handle=<...|not configured>
 REVIEW MODE: <full|reviewer|chief|self> (the skill's "Review modes" section)
@@ -94,6 +99,7 @@ APPROVALS: spec=<path> approval=<version>@<round>; plan=<path> approval=<version
 RUN ID: <uuid shared by all roles in this run>
 MEMORY: <comma-separated file list | none>
 MEMORY SKILL: <absolute orca-pod-memory/SKILL.md>
+MEMORY EVIDENCE: <decision, primary IDs and lines, scope, verification, open questions | none>
 TERMINALS: Implementer handle=<...> (yours — put it in REVIEW_REQUEST and CHIEF_FIX, the replies come to it); Reviewer handle=<...|not configured>; Chief Reviewer handle=<...|not configured>; Planner handle=<...>
 REVIEW MODE: <full|reviewer|chief|self>
 PROFILE: <name>; CONCURRENT SUBAGENTS: up to <N> per role (max_subagents; no launch budget)
@@ -131,6 +137,7 @@ PLAN: <abs>; SPEC: <abs>; PROJECT: <abs>
 RUN ID: <uuid shared by all roles in this run>
 MEMORY: <comma-separated file list | none>
 MEMORY SKILL: <absolute orca-pod-memory/SKILL.md>
+MEMORY EVIDENCE: <decision, primary IDs and lines, scope, verification, open questions | none>
 TERMINALS: Implementer handle=<...>; Planner handle=<...>; Chief Reviewer handle=<...|not configured>
 REVIEW MODE: <full|reviewer|chief> — in reviewer/chief you issue the final verdict yourself
 PROFILE: <name>; CONCURRENT SUBAGENTS: up to <N> per role (max_subagents; no launch budget)
@@ -259,6 +266,7 @@ Spec: <path>; Plan: <path>. Implementer report and checks: <path/brief>.
 RUN ID: <uuid shared by all roles in this run>
 MEMORY: <comma-separated file list | none>
 MEMORY SKILL: <absolute orca-pod-memory/SKILL.md>
+MEMORY EVIDENCE: <decision, primary IDs and lines, scope, verification, open questions | none>
 Baseline: HEAD=<sha>; patch: <path of the last snapshot>.
 CUMULATIVE TASK FILES AND CONSUMERS: <paths, including renames and deletions>
 DIAGNOSTIC EVIDENCE: <Reviewer report, exact commands/exit codes, evidence_ref and applicable snapshot, checked/unsupported, freshness and outcome>.

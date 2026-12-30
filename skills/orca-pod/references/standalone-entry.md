@@ -11,6 +11,15 @@ bootstrap, or run-memory step. Use the role's work instructions and the
 standalone sections they point to. Finish with a reply to the user and the
 relevant paths or full text. The user decides whether and where to pass them on.
 
+If the project already uses `orca-pod-memory`, start with `MEMORY.md` and
+`activeContext.md`. Search only for relevant evidence, inspect cited lines
+and replacement decisions and pass primary IDs, verification and uncertainties
+to the user. Memory gives context only. Planner, both reviewers and children
+keep memory, indexes, caches and graphs read-only. An authorized standalone
+Implementer can save significant work outside review using the installed
+memory skill and mark the evidence `self-checked` or `not-checked`. Leave
+unprepared projects untouched.
+
 ## Additional skills
 
 Follow [skill selection in the current session](skill-selection.md#selection-in-the-current-session).

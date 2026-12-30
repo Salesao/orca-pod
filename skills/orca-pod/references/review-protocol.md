@@ -287,6 +287,9 @@ immediately preceding Chief verdict for this stream (`chief-attempt<N>.md` in
 full mode or the sole reviewer's final report). Implementer and Chief read it
 directly and reconcile the requested ids, counters and snapshot before reviewing
 the fix. When memory search is stale, follow the report and evidence paths.
+Use `show file:<path>` for a new report or read it directly. Verify both sides
+of a disputed claim. Leave memory, indexes, caches and graphs read-only
+throughout review, including when a source or model is unavailable.
 
 In `reviewer` and `chief`, the sole reviewer combines final verification with the
 last stage under the same attempt counter. In `self`, Implementer owns the
@@ -395,6 +398,7 @@ Time budget: <seconds>.
 Criteria: <AC of the chosen TODOs verbatim or plan path+section>.
 Ids to verify: <registry excerpt | none>.
 LANGUAGE: <tag>
+Treat memory as context only. Verify relevant source lines and mention conflicts.
 Do not review outside the slice. Return findings in the section 2 format with draft ids
 L<lane>-<n> (in registry check mode — a verdict for every id) and a "Checked: …" line.
 No more than ~40 lines. Do not edit files, do not run build/test, do not spawn agents.

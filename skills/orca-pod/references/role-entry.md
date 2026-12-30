@@ -15,6 +15,12 @@ Follow the shared [invariants](../SKILL.md#invariants) and [memory ownership rul
 
 ## Before acting
 
+- Read `MEMORY.md` and `activeContext.md` in the prepared project. Use
+  `orca-pod-memory` for focused searches. Verify primary lines and replacements.
+  Report the decision, source IDs, lines, verification and remaining questions.
+  Only Implementer may sync outside review under the applicable verdict rules.
+  During review keep memory, indexes, caches and graphs read-only.
+
 - A direct user decision, a role assignment and a service notice have different authority.
   `SERVICE:` introduces operational information, including delivery and address updates.
   A status notification, retrospective question or excerpt does not approve a plan,

@@ -169,8 +169,13 @@ and saving. MEMORY indexes the seven Markdown pages and `deltas/` and `records/`
 `activeContext.md` describes current work; `architecture.md`, `patterns.md`,
 `anti-patterns.md`, and `conventions.md` contain durable knowledge; `log.md`,
 accepted ADRs in `deltas/`, and immutable task results in `records/` preserve
-history. `.index/` is a derived lexical search snapshot; `graphify-out/` is a
-separate structural map. Read actual sources before relying on important knowledge,
+history. `.index/` holds derived search data. `graphify-out/` maps code structure.
+Basic is the default. Local AI uses multilingual E5-small on CPU. Leave the user's selection unchanged. Search by API name, describe
+a symptom or use `--history` for prior decisions. Check the effective mode in
+`diagnostics`. Follow replacement and evidence links, inspect cited lines with
+`show` and report conflicts with both sources. Hand off only the decision, primary
+IDs, lines, verification and open questions. Keep caches read-only during review.
+Read actual sources before relying on important knowledge,
 record source and date, and distinguish user-stated, observed and inferred facts.
 A stale search remains available with a warning, not as proof of current content.
 
@@ -203,11 +208,12 @@ no further changes. For an already-started run without memory, after final revie
 update only the existing graph and report that memory awaits setup. If mandatory
 maintenance fails, report it separately from the code verdict and do not claim
 unconditional COMPLETED. A single retry follows correction of a known cause; no
-force, automatic installation, or extra model.
+force or automatic installation. Only an explicitly configured local embedding
+model may run during retrieval or indexing.
 
 ## Required project configuration
 
-The only source of provider, model, thinking, helper enablement and the limit of
+The only source of role provider, model, thinking, helper enablement and the limit of
 concurrent subagents is the active `orca-pod.yaml`. There is one per repository:
 `.orca-pod/orca-pod.yaml` of the main checkout; a linked worktree's own file in
 `.orca-pod/` wins. Git is optional: outside a Git repository it is `.orca-pod/orca-pod.yaml` of the

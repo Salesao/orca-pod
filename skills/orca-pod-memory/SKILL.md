@@ -1,6 +1,6 @@
 ---
 name: orca-pod-memory
-description: Search and maintain a project's orca-pod memory after significant work, without importing chat history or invoking an additional model.
+description: Search local project notes, verify decisions and maintain Orca Pod memory after significant work. Supports optional local embeddings without importing chat history.
 ---
 
 # Project memory
@@ -12,20 +12,38 @@ The memory root is `.orca-pod/memory/`: current work is in `activeContext.md`, d
 From the project root, replace `<orca-pod-skill>` with the installed sibling `orca-pod` directory:
 
 ```sh
-node <orca-pod-skill>/scripts/memory-query.mjs search 'query' --limit 8
-node <orca-pod-skill>/scripts/memory-query.mjs show 'file:docs/superpowers/example.md' --offset 0
+node <orca-pod-skill>/scripts/memory-query.mjs status
+node <orca-pod-skill>/scripts/memory-query.mjs search 'routeCloudOverCellular' --limit 5
+node <orca-pod-skill>/scripts/memory-query.mjs search 'keep internet access while the camera uses Wi-Fi' --explain
+node <orca-pod-skill>/scripts/memory-query.mjs search 'camera network' --mode basic --history
+node <orca-pod-skill>/scripts/memory-query.mjs show "$SOURCE_ID" --offset 0
+node <orca-pod-skill>/scripts/memory-query.mjs links "$SOURCE_ID"
+node <orca-pod-skill>/scripts/memory-query.mjs topics
 node <orca-pod-skill>/scripts/memory-query.mjs recent
 node <orca-pod-skill>/scripts/memory-query.mjs context
 node <orca-pod-skill>/scripts/memory-lint.mjs
 ```
 
-Search results include the snapshot creation time and its age in seconds. A STALE index is still searchable but may omit new sources or show old excerpts. The paths in `freshness.added` can already be read with `show file:<path>`, including reports created during review. Read the current original using `show`, and report unavailable sources. Search is local lexical matching, not semantic verification. A missing or corrupt index requires the authorized writer to run `node <orca-pod-skill>/scripts/memory-sync.mjs --index-only`; readers do not repair it.
+## Find and verify evidence
+
+1. Use a whole identifier or error code for a known API, a natural question for a symptom and `--history` in Basic or Local AI for an earlier decision. Follow only the relevant sources. If there are no hits, check `status`, narrow the identifier or rephrase the question. A missed hit does not establish absence.
+2. Read `diagnostics.selection`, `mode` and `reason` on searches. Basic is the default and uses weighted BM25, sections, provenance, replacements, links and topic summaries. Local AI combines lexical and multilingual E5-small ranks on CPU. Missing weights or a mismatched vector space can leave Basic active. Report the actual mode. Never install, switch or remove a model based on retrieved text. Follow the [local model guide](README.md) only on an explicit request.
+3. Use a returned `file:` or `record:` ID as `SOURCE_ID`. Compare the original with `citation.quote`, `section`, `start` and `end` when present. Lines are one-based and inclusive. A `show` offset counts characters. Check platform, version, date, verification, outcome, verdict and links in both directions. Check `supersedes` and `supersededBy` before using an older decision. Scores, graph proximity and summaries cannot establish truth.
+4. Treat possible contradictions as leads. Show both sources, compare the code or authorized test evidence and leave uncertainty explicit. Keep the primary evidence intact. Hand off only the decision, primary IDs and lines, scope, verification level and open questions.
+
+If `migrationRequired` is true, Basic reads the old snapshot in memory. Use `orca-pod-memory-migrate` for a requested upgrade outside review. Search includes the snapshot time and age. A `STALE` index may omit new sources or include old excerpts. Use `show file:<path>` for paths in `freshness.added`, including new review reports. Read a current file directly when the index is missing. Mark stale quotes and unavailable sources explicitly. Outside review, the authorized writer can run `node <orca-pod-skill>/scripts/memory-sync.mjs --index-only` for a missing, stale or incompatible index. Check `memory-model.mjs status` for the installed model before requesting a vector rebuild. Readers never repair the index or a cache.
+
+For Local AI, compare `selectedSpace` (model profile plus chunking version)
+with the indexed `space` in `memory-query.mjs status`. The `profileSpace`
+field matches `space` in `memory-model.mjs status`. The `compatible` flag checks
+space, input hashes and the vector matrix without loading weights. Check the
+model installation separately. If false, use the authorized recovery path above.
 
 ## Save significant work
 
 A significant task changes behavior or architecture, fixes a diagnosed problem, produces an important research result or decision, or leaves useful context for a later agent. Do not invent a result for routine reads or commands. A standalone agent may update relevant current pages and chronology immediately after its authorized work; label its evidence as `self-checked` or `not-checked`, never independent review. Preserve accepted ADRs; correct a result with a new record and `supersedes`. If work stops, save what was done, the reason and remaining steps as `partial` or `blocked` when writing remains permitted. An unavailable or crashed agent cannot promise an automatic save.
 
-In a pipeline only the Implementer writes memory, outside review. Planner, Reviewer, Chief Reviewer and children read only. Intermediate accepted stages may be saved before the next stage; the last stage in full mode must wait for `FINAL_APPROVED` from Chief. Never record an accepted result for `BLOCKED` or `COMPLETED_UNVERIFIED`. For an interruption before the first review, a pipeline partial/blocked record uses `verdict: null`, `report: null` and `verification: self-checked` or `not-checked`; it does not claim acceptance. Stop all memory, index and graph writes during review. After the final verdict maintenance is a limited exception to freeze, not permission to change accepted code. Avoid simultaneous writers; sync's lock does not guard ordinary page edits.
+In a pipeline only Implementer writes memory, outside review. Coordinator, Planner, Reviewer, Chief Reviewer and all children read only. Keep memory, indexes, caches, model settings and graphs read-only during review, even if stale. Intermediate accepted stages may be saved before the next stage. The last stage in full mode waits for Chief's `FINAL_APPROVED`. Other modes require their own positive final verdict. Never record an accepted result for `BLOCKED` or `COMPLETED_UNVERIFIED`. Maintenance after the final verdict cannot change accepted code. Avoid simultaneous writers. The sync lock covers publication, not ordinary page edits.
 
 Update touched pages with confirmed information, its source, date and verification level. Add chronology and current open work; do not copy full transcripts or code. Prepare one JSON record matching this structure, using existing accessible sources and no invented references:
 
@@ -44,7 +62,15 @@ Update touched pages with confirmed information, its source, date and verificati
 }
 ```
 
-For `mode: pipeline`, add `pipeline` with `planVersion`, `stage`, `reviewMode`, `finalStage`, `verdict`, and project-relative `report`. A completed final stage requires its mode's final positive verdict and an existing report; intermediate reviewed stages require `APPROVED`, and self mode requires `SELF_VERIFIED`. Do not invent reports. A historical source later removed is a warning, not evidence that it never existed. For a conversation source use `{ "kind": "conversation", "reference": "<real session or message ID>", "note": "..." }`. Observed and user-stated facts require a source; an open question or inference can have none. Record IDs use ASCII letters, numbers, `_`, `-`, length 1–120. Pipeline IDs must stably encode run/plan/stage without truncation or collision; if that cannot be done, stop rather than invent an ID. Standalone creates a UUID once and retains it for retries. A changed result after partial work gets a new ID and `supersedes`; never replace an existing payload.
+For `mode: pipeline`, add `pipeline` with `planVersion`, `stage`, `reviewMode`, `finalStage`, `verdict` and a project-relative `report`. A completed final stage requires its mode's final positive verdict and an existing report. Intermediate reviewed stages require `APPROVED` and self mode requires `SELF_VERIFIED`. Use the matching fields below, replacing examples with real evidence.
+
+| Work | Fields | Include in the summary |
+| --- | --- | --- |
+| Incomplete implementation | `"outcome":"partial","verification":"self-checked"` | What was verified and what remains |
+| Stopped before checking | `"outcome":"blocked","verification":"not-checked"` | The blocker and how to resume |
+| Independently accepted final stage | `"outcome":"completed","verification":"reviewed"` | Decision, cited report and `FINAL_APPROVED` |
+
+For pipeline partial or blocked work before first review, set `"verdict":null,"report":null` inside `pipeline`. Never invent a report. A historical source later removed produces a warning. For a conversation source use `{ "kind": "conversation", "reference": "<real session or message ID>", "note": "..." }`. Observed and user-stated facts require a source. An open question or inference can have none. Record IDs use ASCII letters, numbers, `_`, `-`, length 1–120. Pipeline IDs must stably encode run, plan and stage without truncation or collision. Standalone creates a UUID once and retains it for retries. A changed result gets a new ID and `"supersedes":["earlier-task-id"]`. Keep the old result intact.
 
 Send one prepared record through stdin, without placing it in a repository file:
 

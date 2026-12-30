@@ -14,4 +14,6 @@ from the working project. If the shared files are not visible through that
 directory, resolve the skill's real path and use its installed `orca-pod`
 sibling. If neither exists, tell the user which dependency is missing.
 
+For existing project memory, verify sources and replacements. Keep memory, indexes, caches and graphs read-only.
+
 Follow the Reviewer path and return the report to the user.
