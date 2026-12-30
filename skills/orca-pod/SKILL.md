@@ -170,7 +170,7 @@ and saving. MEMORY indexes the seven Markdown pages and `deltas/` and `records/`
 `anti-patterns.md`, and `conventions.md` contain durable knowledge; `log.md`,
 accepted ADRs in `deltas/`, and immutable task results in `records/` preserve
 history. `.index/` holds derived search data. `graphify-out/` maps code structure.
-Basic is the default. Local AI uses multilingual E5-small on CPU. Leave the user's selection unchanged. Search by API name, describe
+Basic is the default. Local AI uses multilingual E5-small on the configured device. Leave the user's selection unchanged. Search by API name, describe
 a symptom or use `--history` for prior decisions. Check the effective mode in
 `diagnostics`. Follow replacement and evidence links, inspect cited lines with
 `show` and report conflicts with both sources. Hand off only the decision, primary

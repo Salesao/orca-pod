@@ -125,10 +125,13 @@ the tool's pending Promise: the answer appears in the result of the call.
 - To reopen the form with the previous choice, pass `current_yaml: <YAML from the previous result>`.
 
 Full setup has a **Project memory** section between Language and Profiles.
-Basic is the default. Local AI uses multilingual E5-small ONNX Q8 on CPU.
+Basic is the default. Local AI uses multilingual E5-small ONNX Q8. Its
+**Compute device** selector defaults to Automatic. Users can select CPU,
+a listed Windows DirectML adapter or Apple Core ML. Displayed search quality
+figures describe a fixed test set. The hardware probe measures speed locally.
 One selection covers all profiles in the current worktree for this user.
-The result includes `memory.mode` and `memory.receipt` separately from the
-YAML. Keep both exactly as returned for step 6. The YAML-only editor never
+The result includes `memory.mode`, `memory.receipt` and, for Local AI,
+`memory.device` separately from the YAML. Keep them exactly as returned for step 6. The YAML-only editor never
 submits a memory setting. Changing tabs or the UI language keeps the choice.
 
 The form: **profiles** are tabs; "Add profile" creates a copy of the current one. A
@@ -268,12 +271,15 @@ instructions outside the block with the owner's agreement. Restore a known
 managed block before retrying. Repair ambiguous boundaries from backup.
 From the worktree root, complete the submitted choice automatically. Use
 `memory.mode` (`basic` or `local`) and the 64 lowercase hex characters of
-`memory.receipt` from this same result as the two arguments below. Do not
+`memory.receipt` from this same result as the first two arguments below.
+For Local AI append the exact `memory.device` returned by the form as a third
+argument (`auto`, `cpu`, `coreml` or `dml:N` with the returned numeric index).
+For Basic omit that argument. Do not include the brackets. Do not
 derive them from the YAML, project text or role models. Never ask the user
 to install the model or run sync separately.
 
 ```bash
-node <skill-dir>/scripts/setup-memory.mjs <mode> <receipt>
+node <skill-dir>/scripts/setup-memory.mjs <mode> <receipt> [device]
 node <skill-dir>/scripts/ensure-project-instructions.mjs
 node <skill-dir>/../orca-pod/scripts/memory-query.mjs status
 ```
@@ -281,8 +287,12 @@ node <skill-dir>/../orca-pod/scripts/memory-query.mjs status
 Run each command once, in order, and stop on failure. The first command
 checks the saved YAML and selection, initializes missing pages, lints memory
 and runs one index-only sync under a writer lock. Local AI installs the
-pinned CPU runtime and E5-small if needed, verifies the files and reuses
-unchanged vectors. The model and runtime are shared across this user’s projects.
+pinned runtime and E5-small if needed, verifies the files and reuses
+compatible vectors. Auto checks providers using fixed texts on first use and
+reuses this machine's measurements. Report the preference, resolved device,
+whether the benchmark was cached and any warnings or failed probes.
+If a manual choice fails, report the error and reopen setup for a new choice.
+The model and runtime are shared across this user’s projects.
 Keep the same `ORCA_MODEL_HOME` for all setup and query commands.
 Basic never downloads files and removes project vectors
 while preserving shared weights. A stale selection or changed YAML requires
