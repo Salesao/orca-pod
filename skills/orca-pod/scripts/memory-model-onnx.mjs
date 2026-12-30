@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Worker, workerData, parentPort } from 'node:worker_threads';
+import { providerOptions } from './memory-devices.mjs';
 
 export function normalize(values, dimensions) {
   if (values?.length !== dimensions) throw new Error('Embedding dimension mismatch');
@@ -45,11 +46,15 @@ export function prepareGraph(profile, directory, runtime) {
 async function serve({profile, runtime}) {
   const require = load(runtime);
   const ort = require('onnxruntime-node');
+  const provider = profile.device.split(':')[0];
+  if (!ort.listSupportedBackends().some(b => b.name === provider && b.bundled)) {
+    throw new Error('ONNX provider unavailable');
+  }
   const {Tokenizer} = require('@huggingface/tokenizers');
   const read = file => JSON.parse(fs.readFileSync(path.join(profile.directory, file), 'utf8'));
   const tokenizer = new Tokenizer(read('tokenizer.json'), read('tokenizer_config.json'));
   const session = await ort.InferenceSession.create(path.join(profile.directory, profile.file + '.thin'), {
-    executionProviders: ['cpu'], intraOpNumThreads: 1, interOpNumThreads: 1, executionMode: 'sequential',
+    ...providerOptions(profile.device), intraOpNumThreads: 1, interOpNumThreads: 1, executionMode: 'sequential',
     enableCpuMemArena: false, graphOptimizationLevel: 'all', logSeverityLevel: 3,
     extra: { session: { intra_op: {allow_spinning: '0'}, inter_op: {allow_spinning: '0'}, disable_prepacking: '1' } }
   });

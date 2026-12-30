@@ -99,13 +99,27 @@ test('remove only touches catalog assets, even when other files coexist', t => {
   assert.equal(fs.readFileSync(join(dir, 'unrelated.md'), 'utf8'), 'keep');
 });
 
-test('single CPU profile preserves existing E5 vectors and rejects retired spaces', () => {
+test('the CPU profile preserves existing E5 vectors and rejects retired spaces', () => {
   const profile = modelProfile();
   assert.equal(profile.space, '42ab9e1667edaae797a895d1fd0318e06a2657bb6c2ffc1ab2c3f1e7a41bfcf3');
   assert.equal(profile.query, 'query: ');
   assert.equal(profile.document, 'passage: ');
   assert.throws(() => modelProfile('rubert-tiny'), /Unsupported/);
   assert.throws(() => modelProfile('e5-small', 'gpu'), /Unsupported/);
+});
+
+test('1.4.0 CPU settings remain read-only until a writer resolves Automatic', t => {
+  const {root,home,invoke} = fixture(t);
+  invoke(root,['use','local','cpu']);
+  const file = join(home,'projects',fs.readdirSync(join(home,'projects'))[0]);
+  const old = JSON.stringify({mode:'local',id:'e5-small',device:'cpu'});
+  fs.writeFileSync(file,old);
+  const {selected} = invoke(root,['status']);
+  assert.equal(selected.device,'cpu');
+  assert.equal(selected.preference,'auto');
+  assert.equal(selected.pending,true);
+  assert.equal(fs.readFileSync(file,'utf8'),old);
+  assert.deepEqual(fs.readdirSync(home),['projects']);
 });
 
 test('malformed provider output is rejected before caching', () => {

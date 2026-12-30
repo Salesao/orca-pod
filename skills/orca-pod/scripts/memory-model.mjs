@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { localPath } from './memory-files.mjs';
+import { deviceInventory, validDevice } from './memory-devices.mjs';
 
 const [model] = JSON.parse(fs.readFileSync(new URL('./memory-models.json', import.meta.url), 'utf8'));
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -15,6 +16,7 @@ const home = () => {
   return dir;
 };
 const projectPath = root => path.join(home(), 'projects', digest(fs.realpathSync(root)) + '.json');
+export {home as modelHome};
 
 export function readSelection(root) {
   let raw;
@@ -26,8 +28,13 @@ export function readSelection(root) {
   let setting;
   try { setting = JSON.parse(raw); } catch { throw new Error('Invalid model settings'); }
   if (setting?.mode === 'basic') return {mode: 'basic'};
-  if (setting?.mode === 'local' && setting.id === model.id && (setting.device ?? 'cpu') === 'cpu') {
-    return {mode: 'local', id: model.id, device: 'cpu'};
+  if (setting?.mode === 'local' && setting.id === model.id && validDevice(setting.device ?? 'cpu')) {
+    const device = setting.device ?? 'cpu';
+    // In 1.4.0 CPU was the only choice. Readers keep using that index until
+    // the next authorized setup or sync resolves Auto for the first time.
+    const pending = setting.pending === true || (!setting.preference && device === 'cpu');
+    return {mode:'local', id:model.id, device, preference:pending || setting.preference === 'auto' ? 'auto' : device,
+      ...(pending && {pending:true})};
   }
   if (setting?.mode === 'legacy' || setting?.mode === 'local') {
     return {mode: 'basic', reason: 'Retired search selection. Run orca-pod-memory-migrate to reset it.'};
@@ -36,7 +43,7 @@ export function readSelection(root) {
 }
 
 export function modelProfile(id = model.id, device = 'cpu') {
-  if (id !== model.id || device !== 'cpu') throw new Error('Unsupported embedding profile');
+  if (id !== model.id || !validDevice(device)) throw new Error('Unsupported embedding profile');
   // Keep the original E5 space so existing verified vectors can be reused.
   const config = {...model, query: 'query: ', document: 'passage: ', normalization: 'L2', device, version: 1};
   return {...config, space: digest(JSON.stringify(config)), directory: path.join(home(), 'models', model.key)};
@@ -224,6 +231,36 @@ export function selectMode(root, mode) {
   return select(root, modeSetting(mode));
 }
 
+export function saveSelection(root, setting) {
+  if (setting.mode === 'basic') return selectBasic(root);
+  if (setting.id !== model.id || !validDevice(setting.device) ||
+      ![setting.device,'auto'].includes(setting.preference)) throw new Error('Invalid memory device');
+  return select(root, setting);
+}
+
+// Only setup and explicit CLI writes may benchmark. Read-only queries always use
+// the resolved provider and never discover hardware or modify the shared cache.
+export async function resolveLocalDevice(preference = 'auto', inventory) {
+  const setting = {...modeSetting('local'), preference};
+  if (preference === 'cpu') return {setting};
+  inventory ??= deviceInventory();
+  if (preference !== 'auto' && !inventory.devices.some(d=>d.id === preference)) {
+    throw new Error('Device unavailable. Choose an available device or Auto.');
+  }
+  const {benchmark, cachedBenchmark, compareDevices} = await import('./memory-benchmark.mjs');
+  if (preference === 'auto') {
+    const report = benchmark(inventory);
+    return {setting:{...setting,device:report.device},benchmark:report,
+      ...(inventory.discoveryFailed && {warning:'GPU discovery unavailable. Using CPU.'})};
+  }
+  // A manual selection overrides the speed comparison, never a failed probe.
+  const cached = cachedBenchmark(inventory);
+  const checked = cached?.results.find(r=>r.device === preference && !r.error) ??
+    compareDevices(inventory.devices.filter(d=>d.id === 'cpu' || d.id === preference)).results[1];
+  if (!checked || checked.error) throw new Error('Cannot use ' + preference + ': ' + (checked?.error || 'probe failed'));
+  return {setting:{...setting,device:preference}};
+}
+
 function list() {
   const {stand, protocol, models} = JSON.parse(fs.readFileSync(new URL('./memory-model-profile.json', import.meta.url), 'utf8'));
   return [{
@@ -236,8 +273,9 @@ function list() {
 
 const usage = [
   'memory-model.mjs status | list | install | runtime | import DIR | remove',
-  'memory-model.mjs use basic | use local',
-  'Basic is the default. Local AI uses multilingual-e5-small ONNX Q8 on CPU.',
+  'memory-model.mjs use basic | use local [auto|cpu|coreml|dml:N]',
+  'memory-model.mjs devices | benchmark',
+  'Basic is the default. Local AI uses multilingual-e5-small ONNX Q8.',
   'Only runtime and install can download files. Import uses a preinstalled runtime.',
   'Selection is per project. Remove deletes shared model assets, never project memory.',
   'After switching, rebuild with memory-sync.mjs --index-only outside review.'
@@ -247,11 +285,17 @@ async function main([command, id, ...args]) {
   const root = process.cwd();
   if (!command || command === '--help' || command === 'help') return {usage};
   if (command === 'list' && !id) return list();
+  if (command === 'devices' && !id) return deviceInventory();
+  if (command === 'benchmark' && !id) {
+    await verifyModel(modelProfile());
+    const {benchmark} = await import('./memory-benchmark.mjs');
+    return benchmark(deviceInventory(),{refresh:true});
+  }
   if (command === 'status' && !id) {
     const selected = readSelection(root);
     const status = {selected, home: home(), runtime: runtimeAvailable()};
     if (selected.mode === 'local') {
-      const profile = modelProfile();
+      const profile = modelProfile(selected.id,selected.device);
       try {
         await verifyModel(profile);
         if (!status.runtime) throw new Error('ONNX runtime unavailable');
@@ -269,9 +313,18 @@ async function main([command, id, ...args]) {
     return {runtime: runtimePath()};
   }
   const profile = modelProfile();
-  if (command === 'use' && !args.length) {
-    if (id === 'basic') return selectBasic(root);
-    if (id === 'local' || id === model.id) return selectMode(root, 'local');
+  if (command === 'use' && args.length <= 1) {
+    if (id === 'basic' && !args.length) return selectBasic(root);
+    if (id === 'local' || id === model.id) {
+      const preference = args[0] ?? 'auto';
+      if (preference !== 'auto' && !validDevice(preference)) throw new Error(usage);
+      if (preference === 'auto' && !localModelPresent()) {
+        return saveSelection(root,{...modeSetting('local'),preference,pending:true});
+      }
+      if (preference !== 'cpu') await verifyModel(modelProfile());
+      const {setting,...info} = await resolveLocalDevice(preference);
+      return {...saveSelection(root,setting),...info};
+    }
   }
   // Accept the previous explicit E5 spelling in existing scripts.
   if (command === 'import' && !args.length && id) {
@@ -290,6 +343,6 @@ async function main([command, id, ...args]) {
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(await main(process.argv.slice(2)), null, 2)); }
-  catch (error) { console.error('MEMORY MODEL ERROR: ' + error.message); process.exitCode = 1; }
+  main(process.argv.slice(2)).then(result => console.log(JSON.stringify(result, null, 2)))
+    .catch(error => { console.error('MEMORY MODEL ERROR: ' + error.message); process.exitCode = 1; });
 }

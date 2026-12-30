@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {localPath,replaceLocalFile} from './memory-files.mjs';
 import {modelInput,splitVersion} from './memory-chunks.mjs';
-import {readSelection,modelProfile,openModel} from './memory-model.mjs';
+import {readSelection,modelProfile,openModel,localModelPresent,resolveLocalDevice,saveSelection} from './memory-model.mjs';
 
 const dir = '.orca-pod/memory/.index/';
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -75,7 +75,8 @@ export function compatibleVectors(index,profile) {
 export function vectorStatus(root,index,setting) {
   if (setting.mode!=='local') return {};
   const profile=selected(setting);
-  const fields={profileSpace:profile.space,selectedSpace:space(profile)};
+  const fields={profileSpace:profile.space,selectedSpace:space(profile),device:profile.device,
+    preference:setting.preference ?? profile.device,pending:setting.pending};
   if (index.schemaVersion!==2 || !compatibleVectors(index,profile)) {
     return {...fields,compatible:false,reason:'Missing or incompatible vector index'};
   }
@@ -97,6 +98,7 @@ export async function queryCosines(root,index,setting,query,diagnostics={}) {
     model=await openModel(profile);
     const vector=checkVector(await model.encode(query,'query'),profile.dimensions);
     diagnostics.encoded=1;
+    diagnostics.device=profile.device;
     const scores=new Float64Array(index.vectors.hashes.length);
     scan(fd,index.vectors,(row,i)=>{ scores[i]=cosine(vector,row); });
     return scores;
@@ -130,8 +132,13 @@ async function generate(root,index,previous,profile,diagnostics) {
         const [file,offset]=lookup.has(key) ? [fd,lookup.get(key)] : [out,saved.get(key)];
         if (fs.readSync(file,buffer,0,buffer.byteLength,offset*buffer.byteLength)!==buffer.byteLength) throw new Error('Incomplete cached vector');
       } else {
-        session ??= await openModel(profile);
-        row=checkVector(await session.encode(text,'document'),size);
+        try {
+          session ??= await openModel(profile);
+          row=checkVector(await session.encode(text,'document'),size);
+        } catch (error) {
+          error.inferenceFailed = true;
+          throw error;
+        }
         diagnostics.encoded++;
       }
       digest.update(row);
@@ -156,11 +163,29 @@ async function generate(root,index,previous,profile,diagnostics) {
 
 // The atomic JSON rename is the sole commit point. Readers never modify a generation.
 export async function publishIndex(root,index,previous,{dropVectors=false, setup}={}) {
-  const setting=setup?.setting ?? selection(root);
+  const original=setup?.setting ?? selection(root);
+  let setting=original;
   const diagnostics={selection:setting.mode,mode:setting.mode,encoded:0,reason:setting.reason};
   let vectors;
   if (setting.mode==='local' && !dropVectors) {
-    try { vectors=await generate(root,index,previous,selected(setting),diagnostics); }
+    try {
+      if (setting.pending && localModelPresent()) {
+        const resolved = await resolveLocalDevice('auto');
+        setting = resolved.setting;
+        diagnostics.benchmark = resolved.benchmark;
+        diagnostics.reason = resolved.warning;
+      }
+      try { vectors=await generate(root,index,previous,selected(setting),diagnostics); }
+      catch (error) {
+        if (!error.inferenceFailed || setting.preference !== 'auto' || setting.device === 'cpu') throw error;
+        // Never mix providers within a generation. Rebuild under the CPU space.
+        diagnostics.reason = setting.device + ' failed, using CPU: ' + error.message;
+        diagnostics.encoded = 0;
+        setting = {...setting,device:'cpu'};
+        vectors=await generate(root,index,previous,selected(setting),diagnostics);
+      }
+      diagnostics.device=setting.device;
+    }
     catch (e) {
       // A setup switch must not commit an incomplete replacement index.
       if (setup) throw e;
@@ -179,6 +204,7 @@ export async function publishIndex(root,index,previous,{dropVectors=false, setup
       ...content,generatedAt:new Date().toISOString()};
     replaceLocalFile(root,dir+'index.json',Buffer.from(JSON.stringify(snapshot)+'\n'));
   }
+  if (!setup && vectors && setting !== original) saveSelection(root,setting);
   // Recover abandoned staging files and retire previous generations under the writer lock.
   for (const name of retiredFiles(root, vectors)) {
     fs.unlinkSync(localPath(root,dir+name,{kind:'file'}));
