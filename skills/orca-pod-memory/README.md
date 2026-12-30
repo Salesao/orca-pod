@@ -9,7 +9,7 @@ act. [Back to Orca Pod](../../README.md) · [Agent instructions](SKILL.md)
 | Mode | Use it for | Dependencies |
 | --- | --- | --- |
 | `basic` (default) | Find sections, trace evidence and check replacements without downloading weights | Node.js 18+ |
-| `local` (Local AI) | Search by meaning and across languages | E5-small, ONNX Q8, CPU |
+| `local` (Local AI) | Search by meaning and across languages | E5-small, ONNX Q8, automatic or manual compute device |
 
 Basic setup downloads no model. ReMe is used only for benchmarking. No
 Ollama, API key, chat model or reasoning setting is required. Search and sync
@@ -109,7 +109,7 @@ the saved YAML passes validation. All projects for this user share the files
 in `~/.orca-pod/models-v1/models/G_E5/`. Each project has its own index.
 The commands below configure memory separately from the form.
 
-Local AI uses multilingual E5-small on CPU in Node.js without a background
+Local AI uses multilingual E5-small in Node.js without a background
 server. The download includes the tokenizer. ONNX Runtime requires extra
 disk space. The `list` command shows measured costs and test conditions.
 
@@ -120,7 +120,7 @@ node "$POD/scripts/memory-model.mjs" status
 
 | ID | MB | Dimensions | Runtime |
 | --- | ---: | ---: | --- |
-| `e5-small` | 135.39 | 384 | ONNX Q8, multilingual, CPU |
+| `e5-small` | 135.39 | 384 | ONNX Q8, multilingual, CPU / DirectML / Core ML |
 
 The first installation requires npm and a compatible ONNX Runtime binary.
 Skip `install` if already installed. Use `use local` to enable semantic search
@@ -148,6 +148,54 @@ Changes to the model, tokenizer, prefix or chunking require compatible vectors.
 Matching dimensions alone are insufficient. Search never downloads weights or
 indexes documents. The local selection follows the project's real path, so a
 moved project may need a new selection.
+
+### Compute device
+
+Select **Automatic** in full setup or run `memory-model.mjs use local auto`.
+On first use the benchmark measures a cold query, three warm queries and
+three warm passages after a warm-up. It uses fixed texts and checks both
+embeddings against CPU output (cosine at least 0.99). The score in milliseconds
+is the cold query plus one median warm query and eight median passages.
+CPU wins unless an accelerator saves more than 10%. Among qualifying devices
+within 5% of the fastest, lower peak process RSS wins. RSS excludes dedicated
+GPU memory. Each probe runs separately with a 15-second timeout.
+
+The shared `device-benchmark-v1.json` in the model directory stores measurements
+and a hardware fingerprint. A new model, OS build or detected adapter list
+invalidates the recommendation at setup. Queries never run benchmarks.
+An older CPU-only selection keeps working until the next authorized sync resolves Auto.
+
+- `cpu` uses one inference thread. It works on all supported platforms.
+- Windows offers `dml:N` for compatible DirectX 12 adapters found through DXGI.
+  Windows PowerShell must be able to enumerate adapters. Discovery failure leaves CPU available.
+- macOS offers `coreml`. Apple controls placement across CPU, GPU and Neural Engine.
+  Both accelerator providers can run unsupported operations on CPU.
+
+Run `devices` for the IDs on this computer. Run `benchmark` to refresh measurements,
+for example after a driver update. It does not change any project settings.
+Replace `cpu` below with the desired ID or `auto` to apply the recommendation.
+
+```bash
+node "$POD/scripts/memory-model.mjs" devices
+node "$POD/scripts/memory-model.mjs" benchmark
+node "$POD/scripts/memory-model.mjs" use local cpu
+node "$POD/scripts/memory-sync.mjs" --index-only
+```
+
+Changing the resolved device changes the vector space, so sync rebuilds those
+vectors. Full setup handles this automatically. See `preference` and `device`
+in query status. Auto can retry indexing on CPU. An unavailable manual device
+stops setup. Search can fall back to Basic and records the reason in diagnostics.
+
+### Search quality in the form
+
+The fixed OrcaPod-Search test has 120 documents. For 100 queries with known
+answers, Basic and Local AI (CPU) returned at least one relevant source in
+the first five results 62 and 95 times respectively. At rank one the counts
+were 51 and 79. For 20 queries without an answer, the counts of nonempty
+results were 11 and 20. These are sample counts, not predictions for your project.
+To reproduce from the Orca Pod repository with installed E5 and the original
+external data files, run `node test/memory-quality.mjs /path/to/OrcaPod-Search`.
 
 ### Offline import
 

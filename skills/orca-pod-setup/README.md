@@ -177,8 +177,13 @@ Language and Profiles, then click **Generate YAML**.
   Other projects can still use the shared model.
 - **Local AI** adds semantic and cross-language search. On first use the agent
   downloads E5-small (135 MB) and ONNX Runtime using npm and network access.
-  It runs on CPU without Ollama. Subsequent setup runs reuse installed files
-  and only encode changed inputs.
+  Ollama is unnecessary. Subsequent setup runs reuse installed files and compatible vectors.
+
+**Compute device** appears under Local AI. Automatic runs a short local E5 benchmark
+after saving and reuses the result across projects. To override it, select CPU,
+a listed DirectML GPU on Windows or Core ML on macOS. A provider change rebuilds
+the project's vectors. A failed manual choice leaves the existing index in place.
+Expand the comparison for measured search quality on the OrcaPod-Search test set.
 
 All projects share `~/.orca-pod/models-v1/models/G_E5/` for the model and
 `~/.orca-pod/models-v1/runtime/` for dependencies. Enabling Local AI in another

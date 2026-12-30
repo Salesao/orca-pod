@@ -166,7 +166,7 @@ Chat Planners save documents with file tools and request approval in the chat.
 
 Full setup prepares templates, a derived index and the managed `AGENTS.md`
 block. Basic searches sections by default with no model download.
-Optional Local AI uses multilingual E5-small on CPU. Run `memory-model.mjs list`
+Optional Local AI uses multilingual E5-small. Select Automatic or a device in full setup. Run `memory-model.mjs list`
 for its requirements. Use `orca-pod-memory-migrate` to upgrade an existing
 project to Basic. Search settings are independent of role models. The
 [memory guide](../orca-pod-memory/README.md) covers offline installation,

@@ -373,13 +373,21 @@ saves it, checks every profile and offers the Codex rule when a Codex role needs
 
 ## Project memory
 
-Orca Pod 1.4 searches project notes, decisions, plans and review reports. A result points to
+Orca Pod 1.5 searches project notes, decisions, plans and review reports. A result points to
 the source file and lines so you can check what changed and which decision replaced an earlier one.
 
 | Mode | When to use it | What setup installs |
 | --- | --- | --- |
 | **Basic** (default) | Find an error code, function name or Markdown section | No model. Search runs locally with Node.js. |
-| **Local AI** | Find the same idea in different words or another language | Basic plus multilingual E5-small (ONNX Q8, CPU) and ONNX Runtime. No Ollama, Python or API key required. |
+| **Local AI** | Find the same idea in different words or another language | Basic plus multilingual E5-small (ONNX Q8) and ONNX Runtime. No Ollama, Python or API key required. |
+
+In the OrcaPod-Search test, the top five results contained a relevant source for **62 of 100**
+answerable questions with Basic and **95 of 100** with Local AI. On 20 questions without
+an answer in the corpus, Basic returned matches 11 times and Local AI 20 times. Check the cited lines.
+
+Under **Local AI → Compute device**, leave **Automatic** selected for a short first-run speed test
+or choose CPU, a listed Windows GPU (DirectML) or Apple Core ML. The result is shared on this
+computer. A manual override applies only to the current worktree.
 
 Run **`orca-pod-setup` → Project memory** to change the mode. After **Generate YAML**, the agent
 saves and validates the configuration, then updates the index. The choice applies to this project
