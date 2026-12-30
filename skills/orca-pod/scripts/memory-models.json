@@ -1,0 +1,35 @@
+[
+  {
+    "key": "G_E5",
+    "id": "e5-small",
+    "repo": "Xenova/multilingual-e5-small",
+    "file": "onnx/model_quantized.onnx",
+    "dimensions": 384,
+    "pooling": "masked-mean",
+    "sha256": "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193",
+    "revision": "761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+    "bytes": 118308185,
+    "license": "mit",
+    "languages": "multilingual",
+    "licenseSource": "intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "format": "ONNX Q8",
+    "dependencies": {
+      "onnxruntime-node": "1.24.3",
+      "@huggingface/tokenizers": "0.3.0",
+      "onnx-proto": "8.0.1"
+    },
+    "graphSha256": "4aa02eb7479edbde58eb0565370c7d2cfbfc29725cbd39a53ba315d8c2d4e39a",
+    "files": [
+      {
+        "file": "tokenizer.json",
+        "bytes": 17082730,
+        "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "bytes": 443,
+        "sha256": "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b"
+      }
+    ]
+  }
+]

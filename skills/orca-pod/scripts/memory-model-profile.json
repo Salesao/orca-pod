@@ -1,0 +1,25 @@
+{
+  "stand": "Apple M5 Pro, 24 GiB unified memory, macOS 26.7 arm64, Node 24.21.0",
+  "protocol": "OrcaPod-Search dev, 120 documents, 5 shuffled passes of 60 queries, batch 1. Build excludes model load. Peak RSS includes the process tree sampled every 25 ms. Cold CLI includes 7 template pages and uses 5 non-exact queries in separate processes. No dedicated VRAM counter on Apple unified memory.",
+  "models": {
+    "e5-small": {
+      "device": "cpu",
+      "modelLoadMs": 320.42,
+      "buildMs": 1331.98,
+      "searchP50ms": 5.34,
+      "searchP95ms": 7.04,
+      "searchCpuMs": 5.46,
+      "treePeakRssMiB": 473.95,
+      "vramMiB": "CPU only",
+      "cli": {
+        "coldP50ms": 430.69,
+        "coldP95ms": 452.64,
+        "coldPeakRssMiB": 412.19,
+        "indexBytes": 378128,
+        "buildMs": 1935.21,
+        "unchangedMs": 30.29,
+        "oneChangeMs": 443.79
+      }
+    }
+  }
+}
