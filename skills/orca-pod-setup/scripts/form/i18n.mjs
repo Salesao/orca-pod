@@ -57,6 +57,21 @@ export const MESSAGES = {
     'errors.title': 'The form was not accepted — fix the fields',
 
     // ── language of the roles ──
+    'memory.title': "Project memory",
+    'memory.scope': "One search mode for all profiles in this project on this computer.",
+    'memory.default': "Default",
+    'memory.basic': "Find keywords, symbols and sections. No model download.",
+    'memory.local': "Also find paraphrases and matches across languages.",
+    'memory.installed': "Installed · shared across projects",
+    'memory.size': "One download for all projects · 135 MB + ONNX Runtime",
+    'memory.keepBasic': "Setup will update the search index after saving.",
+    'memory.remove': "Setup will remove this project’s vectors and keep the shared model.",
+    'memory.install': "After saving, setup will install E5-small and build this project’s vector index.",
+    'memory.reuse': "Setup will reuse E5-small and update the vector index after saving.",
+    'memory.done': "The agent will configure project memory after saving the file. Selected mode: {mode}.",
+    'srv.memoryMode': "Choose Basic or Local AI.",
+    'srv.memoryDisabled': "Open full setup to change project memory.",
+
     'language.title': 'Language',
     'language.label': 'Roles language',
     'language.help': 'One language per project, for all profiles: the roles talk to you in it in their terminals. “Auto” follows the language of your message, or English when there is no text. Other tags (for example pt-BR) are set by editing the YAML and are kept by the form.',
@@ -278,6 +293,21 @@ export const MESSAGES = {
     'errors.title': 'Форма не принята — исправь поля',
 
     // ── language of the roles ──
+    'memory.title': "Память проекта",
+    'memory.scope': "Один режим поиска для всех профилей проекта на этом компьютере.",
+    'memory.default': "По умолчанию",
+    'memory.basic': "Поиск по словам, идентификаторам и разделам без загрузки модели.",
+    'memory.local': "Дополнительно ищет по смыслу, в том числе на других языках.",
+    'memory.installed': "Модель уже установлена · общая для всех проектов",
+    'memory.size': "Одна загрузка для всех проектов · 135 МБ и ONNX Runtime",
+    'memory.keepBasic': "После сохранения обновится поисковый индекс.",
+    'memory.remove': "После сохранения удалятся векторы этого проекта. Общая модель останется на компьютере.",
+    'memory.install': "После сохранения агент установит E5-small и построит векторный индекс проекта.",
+    'memory.reuse': "После сохранения агент обновит векторный индекс. Повторно скачивать E5-small не нужно.",
+    'memory.done': "После сохранения файла агент настроит память проекта. Выбран режим {mode}.",
+    'srv.memoryMode': "Выберите Basic или Local AI.",
+    'srv.memoryDisabled': "Для изменения памяти проекта откройте полную настройку.",
+
     'language.title': 'Язык',
     'language.label': 'Язык ролей',
     'language.help': 'Один язык на проект, для всех профилей: на нём роли общаются с вами в терминалах. «Авто» — язык вашего сообщения, а без текста — английский. Другие теги (например pt-BR) задаются правкой YAML и в форме сохраняются.',

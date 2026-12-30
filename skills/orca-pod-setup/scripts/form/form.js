@@ -808,6 +808,7 @@ async function submit() {
   const payload = {
     activeProfile: profiles.find(isDefault).name,
     language: $('language').value,
+    ...(D.memory && { memoryMode: $('memory-local').checked ? 'local' : 'basic' }),
     // The server answers validation errors in the UI language.
     lang,
     profiles: profiles.map((profile) => {
@@ -826,6 +827,10 @@ async function submit() {
   setBusy(true, 'status.generating');
   try {
     const out = await post('/generate', payload);
+    if (out.memoryMode) {
+      $('done-memory').textContent = tr('memory.done', { mode: out.memoryMode === 'local' ? 'Local AI' : 'Basic' });
+      $('done-memory').hidden = false;
+    }
     $('done-path').textContent = out.path;
     $('yaml-pre').textContent = out.yaml;
     showScreen('done-screen', 'done-title');
@@ -891,7 +896,16 @@ function fillLanguageSelect() {
   if (!items.some(([value]) => value === initial)) items.push([initial, initial]);
   fillSelect($('language'), items, $('language').value || initial);
 }
+function renderMemory() {
+  if (!D.memory) return;
+  $('memory-model').textContent = tr(D.memory.installed ? 'memory.installed' : 'memory.size');
+  const action = $('memory-local').checked
+    ? (D.memory.installed ? 'memory.reuse' : 'memory.install')
+    : (D.memory.mode === 'local' ? 'memory.remove' : 'memory.keepBasic');
+  $('memory-action').textContent = tr(action);
+}
 function renderLocalized() {
+  renderMemory();
   $('max-subagents-help').textContent = tr('profile.max.help', { max: limitMax, defaultValue: limitDefault });
   renderFormNotes();
   fillLanguageSelect();
@@ -921,6 +935,12 @@ function render(data) {
 
   $('language').addEventListener('change', () => clearError('language'));
   $('language').disabled = false;
+  if (D.memory) {
+    $('memory-panel').hidden = false;
+    $('memory-local').checked = D.memory.mode === 'local';
+    $('memory-basic').checked = D.memory.mode === 'basic';
+    $('memory-panel').addEventListener('change', renderMemory);
+  }
   $('default-surface').addEventListener('change', () => { currentProfile().defaultSurface = $('default-surface').value; });
 
   profiles = D.pre.profiles.map(makeProfile);

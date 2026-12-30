@@ -61,6 +61,31 @@
       </div>
     </section>
 
+    <section class="panel" id="memory-panel" aria-labelledby="memory-title" hidden>
+      <h2 class="panel-title" id="memory-title" data-i18n="memory.title">Project memory</h2>
+      <p class="panel-lead" id="memory-scope" data-i18n="memory.scope">One search mode for all profiles in this project on this computer.</p>
+      <div class="memory-options" role="radiogroup" aria-labelledby="memory-title" aria-describedby="memory-scope">
+        <label class="memory-option">
+          <input type="radio" name="memory" id="memory-basic" value="basic" aria-labelledby="basic-label" aria-describedby="basic-help" checked>
+          <span class="memory-card">
+            <strong id="basic-label">Basic</strong>
+            <span class="memory-tag" data-i18n="memory.default">Default</span>
+            <span class="memory-help" id="basic-help" data-i18n="memory.basic">Find keywords, symbols and sections. No model download.</span>
+          </span>
+        </label>
+        <label class="memory-option">
+          <input type="radio" name="memory" id="memory-local" value="local" aria-labelledby="local-label" aria-describedby="local-help memory-model">
+          <span class="memory-card">
+            <strong id="local-label">Local AI</strong>
+            <span class="memory-tag">E5-small · CPU</span>
+            <span class="memory-help" id="local-help" data-i18n="memory.local">Also find paraphrases and matches across languages.</span>
+            <span id="memory-model" class="memory-size"></span>
+          </span>
+        </label>
+      </div>
+      <p id="memory-action" class="form-text mb-0" role="status" aria-live="polite"></p>
+    </section>
+
     <section class="panel" aria-labelledby="profiles-title">
       <div class="panel-head">
         <h2 class="panel-title" id="profiles-title" data-i18n="profiles.title">Profiles</h2>
@@ -140,6 +165,7 @@
       <svg class="icon icon-xl result-icon" aria-hidden="true"><use href="#i-check"/></svg>
       <h1 class="app-title" id="done-title" tabindex="-1" data-i18n="done.title">Settings handed to the agent</h1>
       <p class="app-lead" data-i18n="done.lead">The agent will validate the YAML and save it to the file. You can close this tab.</p>
+      <p class="app-lead" id="done-memory" hidden></p>
       <code class="app-path" id="done-path"></code>
     </div>
     <div class="yaml-box">

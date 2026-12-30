@@ -125,7 +125,7 @@ try {
   const { models, sources, providers } = await discoverCatalogs({ cwd: root, programs: options.programs });
   for (const source of sources) console.error('CATALOG ' + source);
 
-  const form = await startPipelineForm({ models, sources, providers, currentYaml, targetPath, profileUpgrade, timeout: options.timeout, signal: controller.signal });
+  const form = await startPipelineForm({ memoryRoot: options.formOnly ? undefined : root, models, sources, providers, currentYaml, targetPath, profileUpgrade, timeout: options.timeout, signal: controller.signal });
   console.error('FORM URL: ' + form.url);
   if (options.open && !openBrowser(form.url)) console.error('The browser did not open automatically — open the link manually.');
   const outcome = await form.result;

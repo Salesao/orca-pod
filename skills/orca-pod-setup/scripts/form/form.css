@@ -199,6 +199,46 @@ body {
   font-weight: 600;
 }
 
+/* Project-wide choice, independent of the profile tabs. */
+.memory-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-3);
+}
+.memory-option { position: relative; cursor: pointer; }
+.memory-option input {
+  position: absolute;
+  top: 1.2rem;
+  left: 1rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--app-accent);
+  cursor: pointer;
+}
+.memory-card {
+  display: flex;
+  height: 100%;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-4) 2.85rem;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--app-input);
+}
+.memory-option:hover .memory-card { border-color: var(--app-fg-muted); }
+.memory-option input:checked + .memory-card {
+  border-color: var(--app-accent);
+  background: rgba(34, 197, 94, .065);
+}
+.memory-option input:focus-visible + .memory-card { outline: 2px solid var(--app-focus); outline-offset: 3px; }
+.memory-tag, .memory-size { font-size: .8125rem; color: var(--app-fg-muted); }
+.memory-option input:checked + .memory-card .memory-tag { color: var(--app-accent-hover); }
+.memory-help { flex-basis: 100%; font-size: .9rem; color: var(--bs-code-color); }
+#memory-action { margin-top: var(--space-3); }
+
 /* ── form controls ── */
 .form-label {
   display: flex;

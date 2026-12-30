@@ -360,3 +360,17 @@ test("form-only Pi refuses six profiles without upgrading or writing a backup", 
   assert.equal(readFileSync(file, "utf8"), source);
   assert.deepEqual(readdirSync(path.dirname(file)), ["orca-pod.yaml"]);
 }));
+
+test("Pi full setup passes a separate memory choice to the post-save step", () => withExtension(async ({tool,ctx,project}) => {
+  const form = await startTool(tool, ctx);
+  const {origin, search} = new URL(form.url);
+  const data = await (await fetch(origin + "/data" + search)).json();
+  assert.equal(data.memory.mode, "basic");
+  assert.equal((await post(form.url, "/generate", {...submission(),memoryMode:"local"})).status,200);
+  const done = await form.result;
+  assert.equal(done.details.memory.mode,"local");
+  assert.match(done.details.memory.receipt,/^[a-f0-9]{64}$/);
+  assert.ok(done.content[0].text.includes("setup-memory.mjs local " + done.details.memory.receipt));
+  assert.doesNotMatch(done.details.yaml,/memoryMode|e5-small/);
+  assert.ok(!readdirSync(project).includes(".orca-pod"));
+}));

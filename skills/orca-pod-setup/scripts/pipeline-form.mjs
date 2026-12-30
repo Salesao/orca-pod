@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { t } from './form/i18n.mjs';
+import { memoryPrefill, memoryReceipt } from './setup-memory.mjs';
 import { helperDefinition, helperDefinitionError, isPresetHelper, PRESET_HELPER_NAMES } from '../../orca-pod/scripts/helper-definition.mjs';
 import { isManualModelId } from '../../orca-pod/scripts/provider-capabilities.mjs';
 // One config schema for the launcher and the form: the parser, the profile name rule and the subagent limit bounds.
@@ -102,6 +103,7 @@ export function validateServer(d, models, lang = 'en', providers = []) {
     : byKey.get(key);
   const errs = [];
   // No field (an old client) means auto, as in the launcher; if the field is there it must be auto or a language tag.
+  if (d.memoryMode !== undefined && !['basic', 'local'].includes(d.memoryMode)) errs.push(say('srv.memoryMode'));
   if (d.language !== undefined && !isValidLanguage(d.language)) errs.push(say('srv.language'));
   const names = new Set();
   d.profiles.forEach((profile, index) => {
@@ -241,7 +243,7 @@ const CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'self'; script-sr
  * result is resolved by Submit/Cancel/abort/deadline events, never by polling.
  * The extension owns opening the browser; the form does not write files.
  */
-export async function startPipelineForm({ models, sources = [], providers = [], currentYaml = '', targetPath = '', profileUpgrade, timeout = 900, signal, port = 0 }) {
+export async function startPipelineForm({ memoryRoot, models, sources = [], providers = [], currentYaml = '', targetPath = '', profileUpgrade, timeout = 900, signal, port = 0 }) {
   if (!Array.isArray(models) || (!models.length && !providers.some(({ available }) => available))) throw new Error('No models are available to configure the pipeline');
   if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('timeout must be a positive number');
   if (signal?.aborted) return { url: '', result: Promise.resolve({ status: 'aborted', url: '' }), close() {} };
@@ -253,8 +255,10 @@ export async function startPipelineForm({ models, sources = [], providers = [], 
       availableProviders.get(program)?.capabilities.reasoning.kind !== 'unknown' && Boolean(availableProviders.get(program)?.available),
       levels: availableProviders.get(program)?.capabilities?.reasoning?.levels ?? [],
       count: models.filter((m) => m.program === program).length }));
+  // The host supplies the actual worktree. A YAML-only editor never reads memory.
+  const memory = memoryRoot ? memoryPrefill(memoryRoot) : null;
   const data = {
-    models, programs, programLabels: PROGRAMS, sources: [...sources, ...providers.flatMap(({ warning }) => warning ? [warning] : [])], targetPath, profileUpgrade, roleAgents: ROLE_AGENTS, presetHelperNames: PRESET_HELPER_NAMES, pre: prefill(currentYaml),
+    memory, models, programs, programLabels: PROGRAMS, sources: [...sources, ...providers.flatMap(({ warning }) => warning ? [warning] : [])], targetPath, profileUpgrade, roleAgents: ROLE_AGENTS, presetHelperNames: PRESET_HELPER_NAMES, pre: prefill(currentYaml),
     limits: { maxProfiles: MAX_PROFILES, maxRoleSpecializations: MAX_ROLE_SPECIALIZATIONS, maxSubagentsDefault: MAX_SUBAGENTS_DEFAULT, maxSubagentsLimit: MAX_SUBAGENTS_LIMIT },
     profileNamePattern: PROFILE_NAME_PATTERN.source,
     languagePattern: LANGUAGE_PATTERN.source,
@@ -293,6 +297,10 @@ export async function startPipelineForm({ models, sources = [], providers = [], 
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(requestUrl.hostname)) return json(403, { error: 'Invalid host' });
     if (completed) return json(409, { error: 'The form is already finished' });
     // Statics hold no session data; the page, the data and the actions require the token.
+    if (req.method === 'GET' && requestUrl.pathname === '/favicon.ico') {
+      res.writeHead(204);
+      return res.end();
+    }
     const staticFile = req.method === 'GET' && STATIC_FILES[requestUrl.pathname];
     if (staticFile) {
       res.writeHead(200, { 'Content-Type': staticFile[0], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -336,11 +344,15 @@ export async function startPipelineForm({ models, sources = [], providers = [], 
         const submitted = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         // The form sends its UI language (the lang field); an unknown or missing value means English.
         const errors = validateServer(submitted, models, submitted?.lang, providers);
+        if (!memory && submitted?.memoryMode !== undefined) errors.push(t(submitted.lang, 'srv.memoryDisabled'));
         if (errors.length) return json(400, { error: errors.join('; ') });
         const settings = pickSettings(submitted, models);
         const yaml = buildYaml(settings);
-        json(200, { path: targetPath, yaml });
-        finish({ status: 'submitted', settings, yaml });
+        const choice = memory && submitted.memoryMode !== undefined
+          ? { mode: submitted.memoryMode, receipt: memoryReceipt(memoryRoot, memory.mode, submitted.memoryMode, yaml) }
+          : undefined;
+        json(200, { path: targetPath, yaml, memoryMode: choice?.mode });
+        finish({ status: 'submitted', settings, yaml, ...(choice && {memory: choice}) });
       } catch (error) { json(400, { error: error.message || String(error) }); }
     });
   };
