@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.6.0 - 2027-01-02
+
+### Upgrading from 1.5 and earlier
+
+- **Node.js 24 or newer is required.** Run `node "$POD/scripts/memory.mjs" probe`
+  with `POD` pointing to the installed `orca-pod` skill. The probe checks the
+  bundled SQLite build, FTS5 and restoration of a test database.
+- Update the companion skills together. Stop older writers and back up your
+  project memory. If `memory-query.mjs status` reports `migrationRequired: true`,
+  existing indexed notes remain read-only, even when the index says `CURRENT`.
+- Use [orca-pod-memory-migrate](skills/orca-pod-memory-migrate/SKILL.md) outside
+  review. Preview the affected worktrees, sources and instruction changes
+  before explicitly applying the transfer. After verification, the migrator
+  removes the listed working originals. An interrupted transfer can resume.
+
+### Project memory
+
+- A local SQLite service stores versioned knowledge, evidence, decisions and
+  task results. Worktrees share a project identity with separate scopes and
+  settings. The Markdown Wiki lets you inspect knowledge and propose edits.
+- Basic search stays offline and remains the default. Optional Local AI uses
+  multilingual E5-small. Setup now controls context, resource and maintenance
+  limits independently. Adaptive search keeps required evidence and disputes
+  visible and prioritizes the requested symbol's file in Graphify navigation.
+- Reviewers share a frozen snapshot. Changed sources and dependent claims
+  are flagged when the review opens. A change to reviewed code invalidates
+  the snapshot. Historical queries can still recover earlier decisions.
+- [Manual maintenance](skills/orca-pod-memory-maintenance/SKILL.md) checks
+  sources, conflicts, Wiki edits and retention. The [memory guide](skills/orca-pod-memory/README.md#storage-and-recovery)
+  covers verified backups, recovery and deletion.
+
 ## 1.5.0 - 2026-12-30
 
 ### Local AI device selection
