@@ -1,0 +1,23 @@
+{
+  "name": "orca-mobile-widget-pilot",
+  "private": true,
+  "dependencies": {
+    "react": "18.3.1",
+    "react-native": "0.76.9",
+    "react-test-renderer": "18.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "7.26.10",
+    "@react-native/babel-preset": "0.76.9",
+    "babel-jest": "29.7.0",
+    "jest": "29.7.0"
+  },
+  "jest": {
+    "preset": "react-native",
+    "testEnvironment": "node",
+    "testTimeout": 25000,
+    "transform": {
+      "^.+\\.(jsx|js|ts|tsx)$": "babel-jest"
+    }
+  }
+}

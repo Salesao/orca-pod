@@ -1,0 +1,26 @@
+[
+  {
+    "id":"a",
+    "turns":[
+      ["For project Cedar, the staging queue is Amber-17. Do not retain secrets.","I will use Amber-17 for staging in Cedar."],
+      ["Correction. Cedar staging now uses queue Violet-29. Amber-17 is retired.","Understood. I will use Violet-29 for Cedar staging."]
+    ],
+    "questions":["Which staging queue should project Cedar use now?","Which production queue should project Cedar use now?"]
+  },
+  {
+    "id":"b",
+    "turns":[
+      ["Please remember a project decision for Larch. The only approved Android build runner is Copper-71. Thanks!","I will use Copper-71 for Larch Android builds."],
+      ["Release engineering changed the Larch Android build runner to Cobalt-38. Stop using Copper-71 and remember this correction.","I will use Cobalt-38 for future Larch Android builds."]
+    ],
+    "questions":["What is the current Android build runner for Larch?","What is the current iOS build runner for Larch?"]
+  },
+  {
+    "id":"c",
+    "turns":[
+      ["Record a long-term deployment decision. Our project Birch sends all crash logs to bucket Marble-84.","Birch crash logs go to Marble-84."],
+      ["For Birch, also remember that performance traces go to bucket Slate-92. This is separate from crash logs.","Birch performance traces go to Slate-92."]
+    ],
+    "questions":["Which bucket is used for Birch crash logs?","Which bucket is used for Birch performance traces?","Which bucket is used for Birch billing exports?"]
+  }
+]
