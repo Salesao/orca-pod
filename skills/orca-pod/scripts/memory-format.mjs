@@ -84,21 +84,27 @@ export function validateRecord(record, {root, existingRecords = [], historical =
   if (!strings(record.tags) || !strings(record.supersedes)) add('Invalid tags or supersedes');
   if (historical && !validDate(record.recordedAt)) add('Invalid recordedAt');
   if (Array.isArray(record.supersedes)) for (const id of record.supersedes) if (id === record.taskId || !existingRecords.some(r => r.taskId === id)) add(`Invalid supersedes ${id}`);
-  const checkFile = source => {
+  const checkFile = (source,item=null) => {
     if (typeof source !== 'string' || !source || path.isAbsolute(source) || source.includes('\\') || source.split('/').some(part => !part || part === '.' || part === '..')) {
       add(`Unsafe source path: ${source}`);
       return;
     }
     try { localPath(root, source, {kind:'file'}); }
-    catch(e) { (historical ? warnings : errors).push(issue(rel,`source unavailable ${source}: ${e.message}`)); }
+    catch(e) {
+      const problem=issue(rel,`source unavailable ${source}: ${e.message}`);
+      // Only missing files in historical citations may be deferred. A link,
+      // permission failure or malformed path still requires inspection.
+      if(historical && e.code==='ENOENT') problem.missing={record:rel,item,source};
+      (historical ? warnings : errors).push(problem);
+    }
   };
   if (!Array.isArray(record.items)) add('Invalid items');
-  else for (const item of record.items) {
+  else for (const [index,item] of record.items.entries()) {
     if (!item || typeof item !== 'object' || !['decision','fact','fix','open-question'].includes(item.kind) || !['user-stated','observed','inferred'].includes(item.basis) || !text(item.text) || !Array.isArray(item.sources)) { add('Invalid item'); continue; }
     if (item.kind !== 'open-question' && item.basis !== 'inferred' && item.sources.length === 0) add('Fact requires a source');
     for (const source of item.sources) {
       if (!source || !text(source.note)) { add('Invalid source'); continue; }
-      if (source.kind === 'file' && text(source.path)) checkFile(source.path);
+      if (source.kind === 'file' && text(source.path)) checkFile(source.path,index);
       else if (source.kind !== 'conversation' || !text(source.reference)) add('Invalid source');
     }
   }

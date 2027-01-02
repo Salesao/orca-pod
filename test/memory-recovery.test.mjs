@@ -890,3 +890,135 @@ test('adaptive usage affects only optional ordering and maintenance findings',as
   const guard=await f.call('publish',{...publish('Wheel policy','Wheel policy overrides.'),kind:'requirement'});
   assert.equal((await get())[0].id,guard.id);
 });
+
+test('migration preserves missing references per item and maintenance suggests Git renames without trusting them',async t=>{
+  const old='old file [1].ts', next='new file.ts';
+  const git=(root,...args)=>execFileSync('git',['-C',root,'-c','user.name=Test','-c','user.email=test@example.invalid',...args],{stdio:'pipe'});
+  const f=fixture(t,root=>{
+    git(root,'init','-q');
+    fs.writeFileSync(join(root,old),'export const answer = 42;\n');
+    git(root,'add','--',old);git(root,'commit','-qm','Initial');
+    git(root,'mv',old,next);git(root,'commit','-qm','Move');
+    legacy(root,'','A migrated assertion.');
+    const path=join(root,'.orca-pod/memory/records/same.json');
+    const data=JSON.parse(fs.readFileSync(path));
+    data.items.push({...data.items[0],text:survivor});
+    data.items[0].sources=[old,'gone.ts'].map(path=>({kind:'file',path,note:'Historical reference'}));
+    fs.writeFileSync(path,JSON.stringify(data));
+    const tree=previewMigration(root).trees[0];
+    assert.deepEqual(tree.missingSources.map(x=>x.source),[old,'gone.ts']);
+    assert.ok(tree.missingSources.every(x=>x.item===0));
+  });
+  const result=await f.call('migrate',{apply:true});
+  assert.equal(result.trees[0].missingSources,2);
+  assert.equal(result.phase,'complete');
+  const q={profile:'Balanced',missingSourcesOnly:true};
+  const preview=await f.call('maintenance',q);
+  assert.equal(preview.missingSourcesOnly,true);
+  const review=await f.call('maintenance',{...q,apply:true});
+  assert.equal(review.findings.length,1);
+  const [row]=review.findings;
+  const rename=row.missingSources.find(s=>s.source===old);
+  assert.equal(rename.candidate,next);
+  assert.equal(rename.status,'rename-candidate');
+  assert.equal(rename.commit,git(f.root,'rev-parse','HEAD').toString().trim());
+  assert.equal(row.missingSources.find(s=>s.source==='gone.ts').status,'unresolved');
+  const show=async id=>(await f.call('show',{value:id,candidates:true,detail:'verification',tokens:8192})).result[0];
+  const version=await show(row.version);
+  assert.equal(version.state,'CANDIDATE');
+  assert.equal(version.applicable,false);
+  assert.ok(version.flags.includes('SOURCE_MISSING')&&version.flags.includes('NEEDS_REVIEW'));
+  assert.equal(version.evidence.filter(e=>!e.available).length,2);
+  const all=await f.call('maintenance',{profile:'Balanced',apply:true});
+  const other=all.findings.find(r=>r.version!==row.version);
+  assert.equal((await show(other.version)).flags.includes('SOURCE_MISSING'),false);
+  assert.equal(all.findings.find(r=>r.version===row.version).missingSources.length,2);
+  fs.writeFileSync(join(f.root,'gone.ts'),'unrelated replacement');
+  const again=await f.call('maintenance',{...q,apply:true});
+  assert.equal(again.findings[0].missingSources.find(s=>s.source==='gone.ts').status,'present-unverified');
+  assert.deepEqual((await show(row.version)).flags,version.flags);
+  assert.equal((await f.call('migrate',{apply:true})).index,'unchanged');
+  const db=new DatabaseSync(f.db,{readOnly:true});
+  try {
+    assert.equal(JSON.parse(db.prepare('SELECT payload FROM tasks').get().payload).items[0].sources[0].path,old);
+  } finally {db.close();}
+});
+
+test('missing historical files do not exempt symlinks, unsafe paths or broken task records',t=>{
+  const root=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'pod invalid reference ')));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  legacy(root,'','Reviewed item');
+  const path=join(root,'.orca-pod/memory/records/same.json');
+  const data=JSON.parse(fs.readFileSync(path));
+  fs.symlinkSync('absent',join(root,'link'),'file');
+  for(const name of ['../outside','link','not-here/../../file']) {
+    data.items[0].sources=[{kind:'file',path:name,note:'Unsafe'}];
+    fs.writeFileSync(path,JSON.stringify(data));
+    assert.throws(()=>previewMigration(root),/UNRECOGNIZED_LEGACY_MEMORY|LEGACY_SOURCE_UNAVAILABLE/);
+  }
+  fs.writeFileSync(path,'{');
+  assert.throws(()=>previewMigration(root),/UNRECOGNIZED_LEGACY_MEMORY/);
+});
+
+test('missing pipeline reports cover the task, preserve decisions and support scoped continuation without Git',async t=>{
+  const f=fixture(t,root=>{
+    legacy(root);
+    const record={...taskRecord('Protected decision.'),mode:'pipeline',outcome:'completed',
+      pipeline:{planVersion:'1',stage:'review',reviewMode:'full',finalStage:true,
+        verdict:'FINAL_APPROVED',report:'.orca-pod/reports/old-review.md'},
+      recordedAt:'2026-01-03T00:00:00.000Z'};
+    record.items[0].kind='decision';
+    fs.writeFileSync(join(root,'.orca-pod/memory/records/same.json'),JSON.stringify(record));
+    const tree=previewMigration(root).trees[0];
+    assert.deepEqual(tree.missingSources,[{record:'.orca-pod/memory/records/same.json',item:null,source:record.pipeline.report}]);
+  });
+  const result=await f.call('migrate',{apply:true});
+  assert.equal(result.trees[0].missingSources,1);
+  const scope={missingSourcesOnly:true,apply:true,profile:'Custom',
+    customMaintenance:{objects:1,operations:10,tokens:2048,timeMs:2000}};
+  const first=await f.call('maintenance',scope);
+  assert.ok(first.resume);
+  assert.equal(first.summary.changed,false);
+  assert.equal(first.backup,undefined);
+  await assert.rejects(f.call('maintenance',{...scope,resume:first.resume,missingSourcesOnly:false}),/Invalid continuation/);
+  const second=await f.call('maintenance',{...scope,resume:first.resume});
+  assert.equal(second.resume,null);
+  const results=[...first.findings,...second.findings];
+  assert.equal(new Set(results.map(r=>r.version)).size,2);
+  assert.deepEqual(results.map(r=>r.retention).sort(),['PERMANENT','PERSISTENT']);
+  assert.ok(results.every(r=>r.missingSources[0].status==='no-history'));
+  const [task]=(await f.call('tasks')).result;
+  assert.equal(task.pipeline.verdict,'FINAL_APPROVED');
+  assert.equal(task.versions.length,2);
+  await assert.rejects(f.call('maintenance',{...scope,erase:[]}),/Invalid missing source review/);
+  await assert.rejects(f.call('publish',{...publish('Forgery','False'),
+    evidence:[{type:'legacy-file',source:'missing',method:'imported'}]}),/Reserved legacy/);
+  await assert.rejects(f.call('batch',{items:Array(5001).fill({command:'publish'})}),/Invalid batch/);
+});
+
+test('migration keeps repeated page citations and a change to the missing source list aborts the transaction',async t=>{
+  const f=fixture(t,root=>{
+    legacy(root,'Keep this. Keep this.\n','An old reference.');
+    const path=join(root,'.orca-pod/memory/records/same.json');
+    const data=JSON.parse(fs.readFileSync(path));
+    data.items[0].sources=[{kind:'file',path:'source.txt',note:'File before deletion'}];
+    fs.writeFileSync(path,JSON.stringify(data));
+  });
+  await assert.rejects(f.call('migrate',{apply:true},{fault(phase){
+    if(phase==='migration-prepared') fs.writeFileSync(join(f.root,'source.txt'),'restored');
+  }}),/SOURCE_CHANGED_BEFORE_COMMIT/);
+  assert.ok(fs.existsSync(join(f.root,'.orca-pod/memory/records/same.json')));
+  const result=await f.call('migrate',{apply:true});
+  assert.equal(result.trees[0].missingSources,0);
+  const page=result.inventory.find(file=>file.path.endsWith('activeContext.md'));
+  assert.equal(page.versions.length,2);
+  assert.equal(page.versions[0].version_id,page.versions[1].version_id);
+  const found=await f.call('maintenance',{apply:true,profile:'Balanced',missingSourcesOnly:true});
+  assert.equal(found.findings.length,0);
+  const fresh=await f.call('publish',{...publish('Checked file','restored'),evidence:[{path:'source.txt',method:'tested'}]});
+  fs.unlinkSync(join(f.root,'source.txt'));
+  const changed=await f.call('maintenance',{apply:true,profile:'Balanced'});
+  assert.equal(changed.summary.changed,true);
+  assert.equal(changed.backup.verified,true);
+  assert.ok(changed.findings.some(r=>r.version===fresh.id && r.flags.includes('SOURCE_MISSING')));
+});

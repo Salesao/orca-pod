@@ -142,17 +142,21 @@ function attach(db,ctx,v,items,event) {
     const source=e.source||e.path;
     if(typeof source!=='string'||!source.trim()) throw Error('Evidence source required');
     const path=e.path??null;
+    const missing=e.type==='legacy-file';
+    if(missing && (!ctx.migrating || path!==null || e.method!=='imported')) throw Error('Reserved legacy reference');
     if(path && /(^|\/)(?:\.env(?:\..*)?|\.git|\.ssh|credentials|id_rsa)(?:\/|$)|\.(?:pem|p12|key)$/i.test(path)) throw Error('Sensitive source excluded');
     const data=path?readLocalFile(ctx.root,path):null;
     if(data && e.fragment && !data.toString('utf8').includes(e.fragment)) throw Error('Source fragment changed');
-    const revision=data?digest(data):e.revision||ctx.revision||null;
+    // The historical citation has no known bytes. Do not bind a future
+    // file at the same path or the current checkout's revision to it.
+    const revision=missing?null:data?digest(data):e.revision||ctx.revision||null;
     if(data && e.revision && e.revision!==revision) throw Error('Source revision mismatch');
     const origin=e.origin||source, method=e.method||'reported';
     if(method==='user'&&!ctx.userApproved) throw Error('Unverified user event');
     const fragmentId=String(e.fragmentId??(v.subject+':'+v.kind));
     const id=digest(json([source,revision,fragmentId,origin,ctx.treeId,e.fragment||null,method]));
     db.prepare('INSERT OR IGNORE INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id,e.type||'reference',source,origin,path,revision,fragmentId,e.fragment||null,date(e.observedAt||now()),method,1,ctx.treeId,null);
+      .run(id,e.type||'reference',source,origin,path,revision,fragmentId,e.fragment||null,date(e.observedAt||now()),method,missing?0:1,ctx.treeId,null);
     db.prepare('INSERT OR IGNORE INTO source_history SELECT id,?,path,available FROM evidence WHERE id=?').run(event,id);
     db.prepare('INSERT OR IGNORE INTO support VALUES(?,?,?)').run(v.id,id,event);
   }
@@ -172,6 +176,19 @@ function link(db,src,dst,type,scope,reason,event) {
     if(!inserted.changes) return;
     for(const id of [src,dst]) assess(db,id,event,reason,['DISPUTED']);
   }
+}
+// A migration publishes only undated, attribute-free candidates. Index exact
+// peers once per transaction, including pre-existing candidates when adding
+// another tree. A long diary may have thousands of entries under one title.
+function migrationPeers(db) {
+  const peers=new Map();
+  for(const row of db.prepare(`SELECT v.id,v.knowledge_id,v.subject,v.kind,v.text,a.scope FROM versions v
+    JOIN applicability a ON a.version_id=v.id WHERE a.until IS NULL AND a.state='CANDIDATE'
+    AND v.attributes='{}' ORDER BY v.event,v.rowid`).iterate()) {
+    const key=json([row.subject,row.kind,row.text,row.scope]);
+    if(!peers.has(key)) peers.set(key,row);
+  }
+  return peers;
 }
 function publish(db,ctx,q,event) {
   const {subject,text,kind='observation',evidence=[]}=q;
@@ -197,7 +214,9 @@ function publish(db,ctx,q,event) {
   const replacing=['SUPERSEDES','CORRECTS'].includes(q.relation);
   const prior=q.expectedVersion?version(db,q.expectedVersion):null;
   if((q.expectedVersion&&!prior)||replacing&&(!prior||prior.subject!==subject||prior.kind!==kind||!q.reason||state!=='ACTIVE')) throw Error('VERSION_CONFLICT: invalid predecessor or insufficient evidence');
-  const peers=db.prepare(`SELECT v.*,a.scope,a.state,a.valid_from,a.valid_to FROM versions v INDEXED BY candidates CROSS JOIN applicability a INDEXED BY timeline ON v.id=a.version_id
+  const importKey=ctx.migrating?json([subject,kind,text,scopes[0]]):null;
+  if(importKey) ctx.imports??=migrationPeers(db);
+  const peers=importKey?[]:db.prepare(`SELECT v.*,a.scope,a.state,a.valid_from,a.valid_to FROM versions v INDEXED BY candidates CROSS JOIN applicability a INDEXED BY timeline ON v.id=a.version_id
     WHERE v.subject=? AND v.kind=? AND a.until IS NULL AND a.state=?`).all(subject,kind,state)
     .filter(p=>(ctx.migrating||local(JSON.parse(p.scope),ctx)) && scopes.some(s=>intersects(JSON.parse(s),JSON.parse(p.scope))) &&
       overlaps(p,{valid_from:validFrom,valid_to:validTo}));
@@ -205,7 +224,7 @@ function publish(db,ctx,q,event) {
   const values=a=>json(Object.entries(a).sort().map(([k,x])=>[k,x.normalized]));
   if(replacing && (prior.text===text && values(attrs)===values(JSON.parse(prior.attributes)))) throw Error('Self replacement');
   if(q.relation==='CONTRADICTS' && !peers.some(p=>p.id===prior?.id)) throw Error('Disjoint conflict');
-  const match=peers.find(p=>(!prior||p.id===prior.id) && scopes.length===1 && p.scope===scopes[0] &&
+  const match=importKey?ctx.imports.get(importKey):peers.find(p=>(!prior||p.id===prior.id) && scopes.length===1 && p.scope===scopes[0] &&
     values(attrs)===values(JSON.parse(p.attributes)) && (p.text===text || q.relation==='CONFIRMS' && Object.keys(attrs).length));
   if(match && q.relation==='CONTRADICTS') throw Error('Identical assertions do not conflict');
   if(match && (!q.relation || q.relation==='DUPLICATES' || q.relation==='CONFIRMS')) {
@@ -248,6 +267,7 @@ function publish(db,ctx,q,event) {
     db.prepare('INSERT INTO facts VALUES(?,?,?,?,?)').run(id,key,typeof f.value==='boolean'?Number(f.value):f.value,f.unit,typeof f.normalized==='boolean'?Number(f.normalized):f.normalized);
   for(const s of scopes) db.prepare('INSERT INTO applicability VALUES(?,?,?,?,?,?,NULL,?,?,0,?,NULL)').run(randomUUID(),id,s,validFrom,validTo,event,state,'[]','Published');
   const v=version(db,id);
+  if(importKey) ctx.imports.set(importKey,{id,knowledge_id:knowledgeId});
   attach(db,ctx,v,evidence,event);
   assess(db,id,event,'Published');
   if(prior && q.relation && q.relation!=='INDEPENDENT')
@@ -311,7 +331,8 @@ export function change(db,ctx,q,event) {
   }
   switch(q.command) {
   case 'batch':
-    if(!Array.isArray(q.items)||(!q.items.length&&!ctx.migrating)||q.items.length>5000) throw Error('Invalid batch');
+    // Only the owner constructs a migration batch from the locked inventory.
+    if(!Array.isArray(q.items)||!ctx.migrating&&(!q.items.length||q.items.length>5000)) throw Error('Invalid batch');
     return {items:q.items.map(item=>{
       if(!['publish','attribute','link'].includes(item.command)) throw Error('Invalid batch command');
       return change(db,ctx,item,event);

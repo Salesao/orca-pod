@@ -171,7 +171,10 @@ export function ensureReadable(db,ctx) {
 export function afterCommit(db,ctx,q,result,log) {
   const ack = finishLog(db,ctx,log);
   const note = {acknowledged:ack.event};
-  if (['task','record','confirm','protect','maintenance','wiki'].includes(q.command) || q.retention==='PERMANENT') {
+  // The recovery log already protects a scan cursor. Snapshot changed
+  // knowledge and pending Wiki edits, not a full copy per read-only page.
+  if (['task','record','confirm','protect','wiki'].includes(q.command) ||
+      q.command==='maintenance' && q.summary.changed || q.retention==='PERMANENT') {
     try { note.backup = backup(db,ctx,'Lightweight'); }
     catch (e) { note.backup = {verified:false,reason:e.code ?? 'BACKUP_FAILED'}; }
   }

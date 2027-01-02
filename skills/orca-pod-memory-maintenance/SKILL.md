@@ -20,3 +20,34 @@ Run from the target worktree with a current Orca Pod installation. Never schedul
    Compare definition, scope, units, type, dimension, evidence and barriers. A similarity score cannot establish equivalence. Reuse an existing ID when the meaning matches. To add a verified alias use `attribute` with that `attributeId` and its exact definition as shown in the [memory guide](../orca-pod-memory/README.md). Keep uncertain attributes distinct and report the possible duplicate. Report skipped checks if the budget runs out. The script does not audit every alias in the registry.
 3. For Deep use `--apply -` with a JSON object containing `candidates` (ordinary publish fields and stable operation IDs). The service forces CANDIDATE. Only include an `erase` list of exact knowledgeId and expectedVersion pairs for reviewed PERSISTENT cleanup with no outstanding dependencies. Never lower protection. Include an expiryEvent only after observing that event. No cleanup based on age or popularity.
 4. A non-null resume field is the run ID for the same manual profile and limits. Continue with `--apply -`, the same scope and inputs, that resume value and a fresh operation ID for each next page if the authorized budget allows. Use the same ID and body only when retrying the same request. Preserve a stopped cursor for the next manual invocation. Review the before and after counts, backup status, skipped items, remaining contradictions and cleanup stage. Report incomplete work explicitly. Ordinary tasks never resume this session.
+
+## Review missing citations after migration
+
+Only after a completed migration, use the following scope for a request to
+check missing legacy sources. Set `H` to this skill's `scripts/maintain.mjs`.
+Keep the same scope on every page. The CLI creates a new operation ID if
+omitted. Supply one explicitly if you need to retry a request.
+
+```bash
+node "$H" Balanced --preview - <<< '{"missingSourcesOnly":true}'
+node "$H" Balanced --apply - <<< '{"missingSourcesOnly":true}'
+node "$H" Balanced --apply - <<< '{"missingSourcesOnly":true,"resume":"RUN_ID"}'
+```
+
+Use the last command only when the previous page returned a resume ID.
+Balanced, Deep and Custom also include these checks in ordinary scans.
+Report unique paths separately from the affected versions. For each
+`findings[].missingSources` entry keep the version ID with the original path.
+
+- For `rename-candidate`, inspect both sides of the reported local Git
+  commit and compare the current file with the exact claim. Git similarity
+  alone does not establish that the claim is still true.
+- For `present-unverified`, check whether the file at that path still
+  supports the claim. A recreated file may have different contents.
+- Keep `unresolved` and `no-history` open. Flag `excluded`, incomplete Git
+  inspection and any budget omissions. Retry an incomplete check with
+  `knowledgeIds` scoped to the affected entries and an adequate budget.
+
+Report stale claims and independent evidence. Follow the normal versioned
+workflow for verified changes. Never rewrite an imported task, automatically
+trust a candidate, or delete knowledge just because a path disappeared.

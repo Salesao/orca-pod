@@ -22,8 +22,12 @@ node "$MIGRATE/scripts/migrate.mjs" --preview
 
 Check the proposed trees, selections, source inventory and AGENTS.md changes.
 Preview never registers the project, opens its database or loads weights.
-Resolve missing sources, unknown index formats, manual edits between the
-managed markers and busy writers before transferring anything. Preserve user
+Check each tree's `missingSources`. A missing file cited in an old task is
+reported with its original record, zero-based item and path. A null item
+denotes a pipeline report for the entire task. Preserve those references
+and report the gaps. Do not create placeholder files or edit task history.
+Resolve unreadable sources, unsafe paths, unknown index formats, manual edits
+between the managed markers and busy writers before transferring anything. Preserve user
 instructions outside the markers. List inaccessible trees separately. Record
 the remaining coverage gap until each tree can be inspected. Never delete
 another process's lock. Stop clients using older writing skills before
@@ -75,6 +79,12 @@ Local AI can report Basic fallback if compatible assets are unavailable.
 Report fallback explicitly and preserve device choices. Verify claims as
 needed with the [memory skill](../orca-pod-memory/SKILL.md). Reserve deeper
 consolidation for [manual maintenance](../orca-pod-memory-maintenance/SKILL.md).
+
+Compare each tree's missing citation count with the preview. The service
+retains the original task and imports affected claims as candidates marked
+`SOURCE_MISSING` and `NEEDS_REVIEW`. A task can contain multiple references
+to the same file. On a separate maintenance request use Balanced with
+`missingSourcesOnly` to investigate those paths after migration.
 
 If a step fails, retain the original sources and backups. Compare edits
 against the protected point, then repeat preview and apply. A committed

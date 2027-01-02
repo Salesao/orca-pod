@@ -19,7 +19,7 @@ function send(project,packet,signal) {
     const abort=()=>sock.destroy(Error('Request cancelled'));
     signal?.addEventListener('abort',abort,{once:true});
     sock.setEncoding('utf8');
-    sock.setTimeout(300000,()=>sock.destroy(Error('Memory service timeout')));
+    sock.setTimeout(packet.msg.q.command==='migrate'?1800000:300000,()=>sock.destroy(Error('Memory service timeout')));
     sock.on('connect',()=>{
       starting.delete(project.socket);
       sock.write(JSON.stringify(packet)+'\n');

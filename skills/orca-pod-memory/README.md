@@ -199,6 +199,13 @@ node "$POD/../orca-pod-memory-migrate/scripts/migrate.mjs" --preview
 
 Run the migration only on explicit request. First stop legacy writers and check the file list, free space and instruction conflicts. The migrator removes the listed working originals after verification.
 
+Inspect `trees[].missingSources` for historical citations whose files are
+absent. The affected items retain their original task and unavailable
+evidence. Their flags include `SOURCE_MISSING` and `NEEDS_REVIEW`. Only a
+missing historical file can be deferred. Unsafe paths and unreadable files
+still block transfer. After migration, request a [focused review of these
+citations](../orca-pod-memory-maintenance/SKILL.md#review-missing-citations-after-migration).
+
 ```bash
 node "$POD/../orca-pod-memory-migrate/scripts/migrate.mjs" --apply
 ```

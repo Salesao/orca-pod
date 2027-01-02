@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.1 - 2027-01-02
+
+### Migrating projects with missing files
+
+- [Migration](skills/orca-pod-memory-migrate/SKILL.md) lists missing historical
+  file references in the preview and preserves the original tasks. Affected
+  claims remain candidates with `SOURCE_MISSING` and `NEEDS_REVIEW`. Unsafe
+  paths, unreadable sources and invalid records still block transfer.
+- [Maintenance](skills/orca-pod-memory-maintenance/SKILL.md) can focus on
+  those references with `missingSourcesOnly`. It checks the current tree
+  and looks for rename candidates in local Git history. Check the evidence
+  before accepting a new path. No link is rewritten automatically.
+- Large imports can exceed 5,000 fragments in one transaction. Scans that
+  only advance the maintenance cursor use the recovery log without making
+  another copy of the entire Wiki. Existing SQLite projects need no upgrade.
+
 ## 1.6.0 - 2027-01-02
 
 ### Upgrading from 1.5 and earlier

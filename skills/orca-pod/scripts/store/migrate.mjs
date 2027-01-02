@@ -33,7 +33,7 @@ function statements(text) {
 function prepare(rows,annotations=[]) {
   const sources=[], items=[], tasks=[];
   let applied=0;
-  function append(row,path,fragment,text,subject,kind,observedAt,meta,permanent=false) {
+  function append(row,path,fragment,text,subject,kind,observedAt,meta,permanent=false,missing=[]) {
     const {treeId}=row.tree, source='legacy:'+treeId+':'+path;
     const assignments=annotations.filter(x=>x.treeId===treeId && x.path===path && x.fragment===fragment);
     if (assignments.length) {
@@ -48,7 +48,8 @@ function prepare(rows,annotations=[]) {
       items.push({command:'publish',subject:note.subject||subject,text:note.text.trim(),kind,scope:{treeId},
         retention:permanent?'PERMANENT':'PERSISTENT',state:'CANDIDATE',validFrom:null,
         evidence:[{type:'migration',source,fragmentId,fragment:note.text.trim(),method:'imported',observedAt,
-          revision:row.descriptor.files.find(f=>f.path===path).sha256}]});
+          revision:row.descriptor.files.find(f=>f.path===path).sha256},
+          ...missing.map(file=>({type:'legacy-file',source:file,origin:source,fragmentId,method:'imported',observedAt}))]});
       sources.push({treeId,path,fragmentId,meta});
     }
   }
@@ -63,11 +64,15 @@ function prepare(rows,annotations=[]) {
     for(const record of row.records) {
       const path=directory+'/records/'+record.taskId+'.json';
       const first=items.length;
+      const missing=row.descriptor.missingSources.filter(m=>m.record===path);
       for(const [index,item] of record.items.entries()) {
+        // A missing pipeline report affects the whole task. File citations
+        // on individual items must never taint their siblings.
+        const files=new Set(missing.filter(m=>m.item===null||m.item===index).map(m=>m.source));
         // A task title can paraphrase a single item. Keep it on the task
         // instead of copying it into every independently erasable claim.
         append(row,path,'item:'+index,item.text,'Task '+record.taskId+', item '+(index+1),item.kind,record.recordedAt,
-          {taskId:record.taskId,basis:item.basis},item.kind==='decision');
+          {taskId:record.taskId,basis:item.basis},item.kind==='decision',[...files]);
       }
       tasks.push({first,end:items.length,record,treeId:row.tree.treeId});
     }
@@ -85,7 +90,7 @@ function register(db,rows,plan,result) {
   }
   for(const [index,source] of plan.sources.entries()) {
     const v=result.items[index].id;
-    db.prepare(`UPDATE evidence SET tree_id=? WHERE type='migration' AND id IN (
+    db.prepare(`UPDATE evidence SET tree_id=? WHERE type IN ('migration','legacy-file') AND id IN (
       SELECT evidence_id FROM support WHERE version_id=?)`).run(source.treeId,v);
     db.prepare('INSERT INTO migration_sources VALUES(?,?,?,?,?,?)')
       .run(randomUUID(),source.treeId,source.path,source.fragmentId,v,json(source.meta));
@@ -236,7 +241,7 @@ export async function migration(db,ctx,q,write) {
     const result={operation:'apply',inventory,phase:'complete',index:'transferred',before:state.before,after:state.after,
       instructions:pairs[0].d.instructions,resetSelection:!!pairs[0].d.setting.reason,
       imported:state.count,unavailable,diagnostics:state.diagnostics,trees:pairs.map(({d})=>({treeId:d.treeId,mode:d.setting.mode,
-        records:d.records,files:d.files.length}))};
+        records:d.records,files:d.files.length,missingSources:d.missingSources?.length??0}))};
     const done=[...state.done,...pairs.map(({tree})=>tree.treeId)];
     save(file,{projectId:ctx.projectId,phase:'complete',done,before:state.before,after:state.after});
     for (const release of acquired.splice(0)) release();

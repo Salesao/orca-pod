@@ -421,6 +421,18 @@ mappings and backup. After verified transfer the migrator removes the listed old
 memory files. It preserves unrelated files and reports conflicts in `AGENTS.md`.
 Never point an old writer at a transferred project.
 
+As of 1.6.1 the preview lists missing files cited by old tasks in
+`trees[].missingSources`. Transfer preserves task history and marks affected
+claims `SOURCE_MISSING` and `NEEDS_REVIEW`. Unreadable files, unsafe paths and
+broken records still require attention before transfer. Existing 1.6.0
+SQLite projects do not need another migration.
+
+After migration you can request a separate check of the missing references.
+
+> `$orca-pod-memory-maintenance` Check missing legacy references with `Balanced`
+> and `missingSourcesOnly`. Follow all pages, check Git rename candidates and
+> report unresolved claims. Do not delete records or automatically accept changes.
+
 After registration, `status` shows the effective mode and profiles in `result.setting` and
 `result.profiles`. Compare `result.projectDefault` with `result.worktreeOverride`.
 A null override means the tree inherits the project defaults. `result.wiki` points to

@@ -44,6 +44,7 @@ const server=net.createServer(socket=>{
       const current=resolveProject(msg.root);
       if(current.projectId!==project.projectId) throw Error('Wrong project');
       const {q,role,agent,task,session,userApproved,changesOnly}=msg;
+      if(q.command==='migrate') socket.setTimeout(1800000);
       if(!['standalone','planner','implementer','coordinator','worker','reviewer','chief','chief-reviewer','helper'].includes(role)
           || ![agent,task,session,id].every(x=>typeof x==='string' && x.length>0 && x.length<=200)) throw Error('Invalid host identity');
       lease=sessions.get(session)??{pending:0};

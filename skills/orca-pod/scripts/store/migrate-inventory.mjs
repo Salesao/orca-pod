@@ -37,7 +37,9 @@ export function inspectTree(tree,preview=false) {
   const {pages,records,errors,warnings} = validateMemory(root);
   const issues = errors.filter(e=>e.path!==base+'/.index' || fs.existsSync(join(root,e.path)));
   check(!issues.length,'UNRECOGNIZED_LEGACY_MEMORY: repair using memory-lint before migration');
-  check(!warnings.length, 'LEGACY_SOURCE_UNAVAILABLE: '+warnings.length+' source(s) require inspection');
+  const blockedSources=warnings.filter(w=>!w.missing);
+  check(!blockedSources.length, 'LEGACY_SOURCE_UNAVAILABLE: '+blockedSources.length+' source(s) require inspection');
+  const missingSources=warnings.map(w=>w.missing);
   const files = [];
   function include(path,kind,content) {
     const file = localPath(root,path,{kind:'file'}), st=stat(file);
@@ -58,7 +60,7 @@ export function inspectTree(tree,preview=false) {
   const retired = retiredFiles(root);
   for (const name of retired) include(base+'/.index/'+name,'derived');
   const instructions = !old ? 'create' : old.equals(next ?? Buffer.alloc(0)) ? 'unchanged' : 'update';
-  const descriptor = {treeId,setting,from,files,retiredFiles:retired,instructions,
+  const descriptor = {treeId,setting,from,files,missingSources,retiredFiles:retired,instructions,
     original:old && digest(old),next:next && digest(next),records:records.length};
   return {tree,descriptor,old,next,pages,records,blocked,diff:proposed};
 }
