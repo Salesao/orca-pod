@@ -36,7 +36,7 @@ The skill solves this with a visual form in the browser. The form takes the mode
    - In Pi it is the `orca_pod_setup` tool; it opens the form in the browser.
    - In Claude Code (and Codex) it is `scripts/setup-form.mjs`, which also prints the form address as `FORM URL:` (open it by hand if the browser does not); Claude Code runs it in the background. Codex runs it as an ordinary command and waits for it, with elevated permissions (it asks you once): inside the Codex sandbox the form cannot open its local port and Pi cannot list its models.
 5. Saves the whole `orca-pod.yaml` with all profiles, first checking for concurrent changes and showing "was → now"; it writes no secrets. It validates all profiles with `launch-provider.mjs --profiles` and reports their roles, review mode and subagent limit.
-6. After a submitted and valid configuration, checks the sibling memory skill, initializes and lints `.orca-pod/memory/`, builds its search index and manages the project's `AGENTS.md` memory block. It then adds `.orca-pod/` to an existing `.gitignore` using `scripts/ensure-gitignore.sh` (skipped without Git; it never creates `.gitignore`). Cancellation or invalid profiles do not initialize memory.
+6. After a submitted and valid configuration, checks sibling memory skills, initializes the project service for a new project, verifies the index and manages the project's `AGENTS.md` memory block. It then adds `.orca-pod/` to an existing `.gitignore` using `scripts/ensure-gitignore.sh` (skipped without Git; it never creates `.gitignore`). Cancellation or invalid profiles do not initialize memory.
 7. Summarizes the configuration and the results of each mandatory setup step.
 
 How the form is organised:
@@ -64,7 +64,7 @@ How the form is organised:
   - Claude Code: `claude` in `PATH`;
   - Codex: `codex` in `PATH` (`codex debug models`).
   An agent's CLI that is not in `PATH` is also looked for in the usual install folders (`~/.local/bin`, `~/.claude/local`, the folder of the running `node`, nvm, Volta, Bun, pnpm, Homebrew); `ORCA_POD_BIN_DIRS` replaces that list. If an agent is unavailable, it simply does not appear in the list, and its `CATALOG` line says why.
-- Node.js for the form scripts and the catalogs.
+- Node.js 24 LTS or newer with SQLite and FTS5 for project memory.
 - A browser for the form.
 
 ## File format
@@ -170,35 +170,25 @@ Chat Planners save documents with file tools and request approval in the chat.
 
 ## Project memory
 
-Run `orca-pod-setup`. Choose a search mode under **Project memory** between
-Language and Profiles, then click **Generate YAML**.
+In full `orca-pod-setup`, choose Basic or Local AI between Language and Profiles.
+Basic uses built-in SQLite and FTS5. Local AI verifies shared multilingual E5-small
+ONNX Q8 assets in `~/.orca-pod/models-v1/` or the absolute `ORCA_MODEL_HOME`
+directory. The first download needs npm and a network connection. Automatic
+measures device speed. You can override it with CPU, DirectML on a supported
+Windows adapter or Apple Core ML. The search figures displayed in the form
+are the v1.5.0 baseline.
 
-- **Basic** is the default. Switching back removes the project's vectors.
-  Other projects can still use the shared model.
-- **Local AI** adds semantic and cross-language search. On first use the agent
-  downloads E5-small (135 MB) and ONNX Runtime using npm and network access.
-  Ollama is unnecessary. Subsequent setup runs reuse installed files and compatible vectors.
+Choose context, resources and manual maintenance independently. Expand a group
+to see its effective limits. Choose Custom to change them. The response token
+limit must fit the agent limit, which must fit the task limit. The hardware
+probe, profiles and search mode are separate from role models.
 
-**Compute device** appears under Local AI. Automatic runs a short local E5 benchmark
-after saving and reuses the result across projects. To override it, select CPU,
-a listed DirectML GPU on Windows or Core ML on macOS. A provider change rebuilds
-the project's vectors. A failed manual choice leaves the existing index in place.
-Expand the comparison for measured search quality on the OrcaPod-Search test set.
+After Generate YAML, the agent validates the saved configuration and applies
+the original receipt and profile token with `setup-memory.mjs`. Reopen the form
+after concurrent edits. A cancelled form and the `orca-pod-form` YAML editor
+leave memory unchanged. Check `memory-query.mjs status` for worktree settings
+and the editable Wiki path. Linked worktrees share the project database.
 
-All projects share `~/.orca-pod/models-v1/models/G_E5/` for the model and
-`~/.orca-pod/models-v1/runtime/` for dependencies. Enabling Local AI in another
-project verifies and reuses those files without downloading them again.
-Each worktree has its own `.orca-pod/memory/.index/`. For a different shared
-directory, set `ORCA_MODEL_HOME` to the same absolute path in every client.
-
-The agent runs `setup-memory.mjs` after saving and validating the YAML.
-Indexing is automatic. Running `setup-form.mjs` alone returns a form result
-for the agent. The browser server does not save settings. The choice lives
-outside YAML and covers all profiles for the current user and worktree.
-The `orca-pod-form` editor only edits YAML. Cancelling leaves memory unchanged.
-
-For an index upgrade without role configuration use `orca-pod-memory-migrate`.
-The [memory guide](../orca-pod-memory/README.md) covers offline installation,
-source verification, upgrades and rollback. During review keep memory, indexes,
-caches and graphs read-only. In the pipeline Implementer owns the sync after
-acceptance, subject to the applicable final verdict.
+For a legacy project run `orca-pod-memory-migrate` manually outside review.
+For a manual pass use `orca-pod-memory-maintenance`. No scheduled cleanup runs.
+See the [memory guide](../orca-pod-memory/README.md) for recovery and evidence checks.

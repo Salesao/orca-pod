@@ -27,6 +27,17 @@ Run the commands below from the project root on the **target execution host**. U
 
    The result contains the host/workspace, address, PTY ID and `processIncarnation` (Orca's PTY incarnation). `terminal_bound` confirms the new pane, `provider_spawned` additionally confirms that the OS started the configured executable, and `exited` records the wrapper's exit. `requested` contains the configured model and thinking. `observed` holds only a runtime observation of the parent role, `null` when unavailable. `helpers` is live Pi session evidence when reported. A ready helper policy still needs to admit each launch. Every terminal requires the usual `tui-idle` check and Codex Planner needs its Plan-mode preparation. A task turn starts only when the dispatch receipt or receiving role supplies that evidence. Pass the verified environment and address to the handoff helper.
 
+## Project memory across role sessions
+
+Pass the run ID as the memory task ID. Reuse the host session ID across its
+agents. Give each agent a stable, distinct ID and its authorized role.
+Preserve the review snapshot when recovering a reader. On a replacement,
+verify project, worktree, generation and outstanding operation IDs before
+continuing. A later Planner question about a specific fact may use the
+verified original address after handoff. An unavailable Planner leaves the
+question open. Close a finished session with `node scripts/memory.mjs close`
+after its last helper exits. A new task has its own budget.
+
 ## Reading and retaining diagnostics
 
 | Provider | Live read |

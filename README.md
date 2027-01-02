@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="#install"><img alt="agents: Claude Code, Codex, Pi, Qoder, OMP" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Pi%20%C2%B7%20Qoder%20%C2%B7%20OMP-3FE0C5?labelColor=0B2230"></a>
-  <img alt="node: 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2018-3FE0C5?labelColor=0B2230">
+  <img alt="node: 24 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2024-3FE0C5?labelColor=0B2230">
   <a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-3FE0C5?labelColor=0B2230"></a>
 </p>
 
@@ -36,14 +36,15 @@ The setup form supports **up to five profiles**, **three preset helper specializ
 **any number of custom helpers**. Define a helper's role and instructions in the form, choose its model and
 thinking, and save it with the project. Concurrent helpers are controlled separately: **6 by default, 1–100**.
 
-The managed Pod uses the six skills below. See [Standalone roles](#standalone-roles) for the four
+The managed Pod uses the seven skills below. See [Standalone roles](#standalone-roles) for the four
 skills you can invoke directly in an open chat.
 
 | Skill | What it does for you |
 | --- | --- |
 | [`orca-pod`](skills/orca-pod/README.md) | Runs a task. The session where you start it acts as the Coordinator: it opens one Orca terminal per role and hands the task to the Planner. |
 | [`orca-pod-setup`](skills/orca-pod-setup/README.md) | Writes the project's config file, `.orca-pod/orca-pod.yaml`, through a browser form. |
-| [`orca-pod-memory-migrate`](skills/orca-pod-memory-migrate/SKILL.md) | Previews and applies a Basic search upgrade to existing project memory. |
+| [`orca-pod-memory-migrate`](skills/orca-pod-memory-migrate/SKILL.md) | Migrates legacy project knowledge on manual request, preserving worktree search choices. |
+| [`orca-pod-memory-maintenance`](skills/orca-pod-memory-maintenance/SKILL.md) | Checks sources, conflicts, Wiki edits and cleanup within a chosen budget. |
 | [`orca-pod-form`](skills/orca-pod-form/README.md) | Reopens the form in an already configured project without repeating setup. See its [skill instructions](skills/orca-pod-form/SKILL.md). |
 | [`plan-blitz`](skills/plan-blitz/README.md) | Walks you through a spec or a plan before you approve it, with multiple-choice questions only where there is a real choice. |
 | [`orca-pod-memory`](skills/orca-pod-memory/README.md) | Keeps project knowledge and task results searchable in local files. See its [skill instructions](skills/orca-pod-memory/SKILL.md). |
@@ -51,11 +52,11 @@ skills you can invoke directly in an open chat.
 ## Quick start
 
 **1. Install.** You need [Orca](https://www.onorca.dev) (the app that runs the agent terminals; its `orca` command must be on `PATH`),
-Node.js 18 or newer and git for the installer (your project does not have to be a Git repository);
+Node.js 24 or newer and git for the installer (your project does not have to be a Git repository);
 [Requirements](#requirements) lists the rest.
 
 ```bash
-npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
+npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
 ```
 
 **2. Configure.** Open your project and run `orca-pod-setup`. In [Project memory](#project-memory),
@@ -240,7 +241,7 @@ The managed Pod uses the tools below. For an individual skill, see [Standalone r
 - **[Orca](https://www.onorca.dev)** with its `orca` command on `PATH` to launch sessions and deliver handoffs.
 - **The `orca-cli` skill**, which Orca can install for you: `orca skills install --skill orca-cli`. Check it with
   `orca skills installed`. Without the skill a run does not stop; the roles fall back to `orca --help`.
-- **Node.js 18 or newer** for the skills' scripts (built-ins only, no `npm install`), and `bash` for the small
+- **Node.js 24 or newer** for the skills' scripts (built-ins only, no `npm install`), and `bash` for the small
   shell scripts that create links.
 - **git** for the installer: `npx skills` downloads this repository with it, and test mode keeps its sandbox in a
   Git repository. Your project does not have to be one. Without Git the config and the reports live in the project
@@ -274,10 +275,10 @@ of the skill.
 ## Install
 
 ```bash
-npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
+npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"
 ```
 
-This installs the six skills for Claude Code, Codex, Pi and Qoder, globally and without prompts. If setup was already completed, rerun this install command to update the skills; it does not rerun the project's setup. Both skills of
+This installs the seven skills for Claude Code, Codex, Pi and Qoder, globally and without prompts. If setup was already completed, rerun this install command to update the skills; it does not rerun the project's setup. Both skills of
 the pipeline are required: `orca-pod-setup` looks for `orca-pod` next to itself and refuses to start without it,
 and `orca-pod` calls `orca-pod-setup` when a project has no config. `plan-blitz` is optional: without it the
 Planner warns you in one line and asks you to approve the spec and the plan in plain text.
@@ -291,7 +292,7 @@ The Coordinator can run in Claude Code, Codex or Pi and launch roles in all five
 Qoder and OMP. The `orca-pod-form` skill also runs in Qoder and OMP. Authenticate each selected CLI before launching roles; catalog discovery checks model metadata.
 
 What it does: a global install (`-g`) puts the skill folders in `~/.agents/skills/` (`orca-pod`, `orca-pod-setup`,
-`plan-blitz`, `orca-pod-memory`, `orca-pod-memory-migrate`, `orca-pod-form`), which Codex and Pi read directly, and links them for Claude Code, for example
+`plan-blitz`, `orca-pod-memory`, `orca-pod-memory-migrate`, `orca-pod-memory-maintenance`, `orca-pod-form`), which Codex and Pi read directly, and links them for Claude Code, for example
 `~/.claude/skills/orca-pod -> ../../.agents/skills/orca-pod`. Pi packages are managed through Pi's own installer.
 
 Alternative: install into every agent the `skills` CLI supports.
@@ -318,6 +319,18 @@ if [ -f "$HOME/.agents/skills/orca-pod-form/SKILL.md" ] && [ ! -e "$OMP_FORM" ] 
 else
   printf '%s\n' 'Source missing or OMP path already exists; no change.'
 fi
+```
+
+For standalone project memory in OMP, link the memory skills as well. Keep the sibling `orca-pod` installation in `~/.agents/skills/` for the shared service scripts. Start a new OMP session. Linking a skill leaves all existing memories in place.
+
+```bash
+OMP_SKILLS="$HOME/.omp/agent/skills"
+for name in orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance; do
+  source_dir="$HOME/.agents/skills/$name"
+  if [ -f "$source_dir/SKILL.md" ] && [ ! -e "$OMP_SKILLS/$name" ] && [ ! -L "$OMP_SKILLS/$name" ]; then
+    mkdir -p "$OMP_SKILLS" && ln -s "$source_dir" "$OMP_SKILLS/$name"
+  fi
+done
 ```
 
 ## Pi question window
@@ -367,50 +380,60 @@ saves it, checks every profile and offers the Codex rule when a Codex role needs
    See [Helpers](#helpers).
 6. **Review the access policy.** Coordinator launches request the supported YOLO mode for terminal roles; chats use Orca permissions; **Full access** controls
    direct launches outside the Coordinator. See [Full access](#full-access).
-7. Choose **Basic** or **Local AI** in [Project memory](#project-memory). This choice covers all profiles in the project.
+7. Choose **Basic** or **Local AI** in [Project memory](#project-memory). This choice covers all role profiles in the worktree.
 8. Press **Generate YAML**. The form hands the result to the agent, which validates and saves the file. The skill
    then adds `.orca-pod/` to your `.gitignore` if the project already has one (it never creates one).
 
 ## Project memory
 
-Orca Pod 1.5 searches project notes, decisions, plans and review reports. A result points to
-the source file and lines so you can check what changed and which decision replaced an earlier one.
+A new project starts with **Basic** in `orca-pod-setup`. It searches identifiers, aliases,
+typed values and text with built-in SQLite FTS5. Basic needs no model, Python or network.
+For **Local AI**, choose Automatic, CPU, a listed Windows DirectML adapter or Apple Core ML.
+The first Local AI setup downloads multilingual E5-small ONNX Q8 (about 135 MB)
+and the runtime to `~/.orca-pod/models-v1/`. The optional `ORCA_MODEL_HOME` setting moves
+only these shared assets. Automatic compares device speed locally. The form labels
+the separate search-quality figures as measurements of v1.5.0.
 
-| Mode | When to use it | What setup installs |
+One local service manages `~/.orca-pod/projects/<project-id>/memory.sqlite` across linked
+worktrees. Independent clones have separate knowledge. The selected mode and resource
+limits can differ by worktree. `orca-pod-form` edits only YAML. Full setup offers three
+independent groups, each with a Custom option and explicit units.
+
+| Group | Presets | What changes |
 | --- | --- | --- |
-| **Basic** (default) | Find an error code, function name or Markdown section | No model. Search runs locally with Node.js. |
-| **Local AI** | Find the same idea in different words or another language | Basic plus multilingual E5-small (ONNX Q8) and ONNX Runtime. No Ollama, Python or API key required. |
+| Context | Minimal, Balanced, Extended | Response, agent and task token budgets |
+| Resources | Eco, Balanced, Performance | E5 memory, idle time, queue, scan and cache limits |
+| Maintenance | Light, Balanced, Deep | Work performed on manual invocation |
 
-In the OrcaPod-Search test, the top five results contained a relevant source for **62 of 100**
-answerable questions with Basic and **95 of 100** with Local AI. On 20 questions without
-an answer in the corpus, Basic returned matches 11 times and Local AI 20 times. Check the cited lines.
-
-Under **Local AI → Compute device**, leave **Automatic** selected for a short first-run speed test
-or choose CPU, a listed Windows GPU (DirectML) or Apple Core ML. The result is shared on this
-computer. A manual override applies only to the current worktree.
-
-Run **`orca-pod-setup` → Project memory** to change the mode. After **Generate YAML**, the agent
-saves and validates the configuration, then updates the index. The choice applies to this project
-on this computer, independently of the role models. The YAML-only editor `orca-pod-form` leaves it unchanged.
-
-**One download per user.** The first Local AI project downloads about 135 MB of model files plus
-the runtime to `~/.orca-pod/models-v1/`. Other projects reuse the verified installation.
-Set `ORCA_MODEL_HOME` to the same absolute directory for all agents to use another location.
-Each project keeps its own index in `.orca-pod/memory/.index/`. Switching back to Basic removes
-that project's vectors and keeps the shared model.
-
-**Upgrading an existing project.** If the project has no `.orca-pod/memory/` folder, run full setup.
-For a 1.3 index, update the skills and run `orca-pod-memory-migrate` outside review. In Codex,
-ask `$orca-pod-memory-migrate` to preview the upgrade, back up the notes and `AGENTS.md`, and apply
-Basic. The migration preserves notes and records. Check the result from the project root after a global install.
+Run these commands from the worktree root after a global install.
 
 ```bash
-node "$HOME/.agents/skills/orca-pod/scripts/memory-query.mjs" status
+POD="$HOME/.agents/skills/orca-pod"
+node "$POD/scripts/memory.mjs" probe
+node "$POD/scripts/memory-query.mjs" status
+node "$POD/scripts/memory-query.mjs" context
+node "$POD/scripts/memory-query.mjs" search "requestTimeout" --explain
 ```
 
-Expect `CURRENT`, `schemaVersion` and `algorithmVersion` both set to `2`, `selection` set to `basic`
-and zero vectors. See the [memory guide](skills/orca-pod-memory/README.md) for CLI commands,
-offline installation and rollback.
+Check `migrationRequired` before using a legacy project. Invoke
+`$orca-pod-memory-migrate` manually outside review. Inspect the preview, source
+mappings and backup. After verified transfer the migrator removes the listed old
+memory files. It preserves unrelated files and reports conflicts in `AGENTS.md`.
+Never point an old writer at a transferred project.
+
+After registration, `status` shows the effective mode and profiles in `result.setting` and
+`result.profiles`. Compare `result.projectDefault` with `result.worktreeOverride`.
+A null override means the tree inherits the project defaults. `result.wiki` points to
+the Markdown directory. Check the evidence and any
+disputes before relying on an answer. Edit the Wiki to propose a change and run
+`$orca-pod-memory-maintenance` for a manual pass. Removing a paragraph only
+changes the view. Reviewers contribute through the service outside the frozen
+review snapshot. Only Planner can request explicit confirmation of intent.
+
+Backups live in `~/.orca-pod/backups/` on the same machine. To restore a verified
+point, follow the [memory guide](skills/orca-pod-memory/README.md) and use
+`memory.mjs restore --interactive` with its backup ID. If the deletion registry
+cannot be verified, keep reconstructed candidates isolated until explicit selection.
 
 ## Helpers
 
@@ -675,13 +698,13 @@ To remove one standalone role, name that skill. For example, the command below r
 npx skills remove pod-reviewer -g -y
 ```
 
-To remove the six managed Pod skills, use the following command.
+To remove the seven managed Pod skills, use the following command.
 
 ```bash
-npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -g -y
+npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -g -y
 ```
 
-This removes the six skills and their links in every agent's folder, including after a `--all` install. If you
+This removes the seven skills and their links in every agent's folder, including after a `--all` install. If you
 cannot run the CLI, delete the links by hand: list them first, then delete exactly those.
 
 ```bash
@@ -690,7 +713,7 @@ find "$HOME" -maxdepth 5 -type l \( -name 'orca-pod*' -o -name plan-blitz \) \( 
 # 2. after checking the list, delete them
 find "$HOME" -maxdepth 5 -type l \( -name 'orca-pod*' -o -name plan-blitz \) \( -lname '*/.agents/skills/orca-pod*' -o -lname '*/.agents/skills/plan-blitz' \) -delete
 # 3. delete the skill folders
-rm -r ~/.agents/skills/orca-pod ~/.agents/skills/orca-pod-setup ~/.agents/skills/orca-pod-memory ~/.agents/skills/orca-pod-memory-migrate ~/.agents/skills/orca-pod-form ~/.agents/skills/plan-blitz
+rm -r ~/.agents/skills/orca-pod ~/.agents/skills/orca-pod-setup ~/.agents/skills/orca-pod-memory ~/.agents/skills/orca-pod-memory-migrate ~/.agents/skills/orca-pod-memory-maintenance ~/.agents/skills/orca-pod-form ~/.agents/skills/plan-blitz
 ```
 
 Setup also created links to the helper agents and to the Pi extension, and `npx skills remove` does not touch
@@ -708,9 +731,13 @@ If you removed an older version of the skills and some helper links now dangle, 
 link script (`link-agents.sh`) prints `RELINK` and points each dangling helper link at the current skill. A helper
 link that still works (another installed version uses it) is left alone and shown as `SKIP`.
 
-Uninstalling the skills preserves each project's `.orca-pod/` folder, including its notes, records,
-configuration and reports. Back it up before deleting it. The shared model also stays on disk. The Codex rule
-in `~/.codex/rules/default.rules` stays until you remove that line.
+Uninstalling the skills leaves the project's `.orca-pod/` folder, including configuration,
+reports and any legacy memory. Back it up before deleting it. Project memory and the Wiki
+remain in `~/.orca-pod/projects/`. Backups, project registrations and deletion records
+remain in `~/.orca-pod/backups/`, `~/.orca-pod/registry/` and `~/.orca-pod/deletions/`.
+Keep these directories together for recovery. To erase a specific fact from managed
+copies, follow the [memory guide](skills/orca-pod-memory/README.md) before uninstalling.
+The shared model and the Codex rule in `~/.codex/rules/default.rules` also remain.
 
 The standalone pi-task package is managed separately through Pi's package commands.
 
@@ -727,8 +754,9 @@ The standalone pi-task package is managed separately through Pi's package comman
 
 ## Development
 
-`npm test` runs every test (Node 20.19 or newer, no dependencies; the skills' scripts themselves run on Node 18).
-CI runs the same command on Node 20.
+Run `npm test` with Node.js 24 LTS or newer. CI uses Node.js 24.
+The default suite needs no model download. Set `ORCA_TEST_E5_HOME` to an isolated
+absolute path containing verified weights and runtime to exercise real E5 tests.
 
 ## License
 

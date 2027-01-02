@@ -6,7 +6,10 @@ The Coordinator performs this stage after `launch-provider.mjs --profiles`, befo
 resolving the selected profile and before bootstrap. If there are several valid
 profiles, the skill question is asked in the same AskUserQuestion as the profile
 question (SKILL.md, "Profile selection"). `orca-pod-setup` configures only the
-YAML and does not choose additional skills.
+YAML and memory settings and does not choose additional skills.
+Use `orca-pod-memory` for prepared project context. Reserve
+`orca-pod-memory-migrate` and `orca-pod-memory-maintenance` for direct
+manual requests outside the pipeline and review.
 
 ## 1. The required Planner skill
 

@@ -11,14 +11,13 @@ bootstrap, or run-memory step. Use the role's work instructions and the
 standalone sections they point to. Finish with a reply to the user and the
 relevant paths or full text. The user decides whether and where to pass them on.
 
-If the project already uses `orca-pod-memory`, start with `MEMORY.md` and
-`activeContext.md`. Search only for relevant evidence, inspect cited lines
-and replacement decisions and pass primary IDs, verification and uncertainties
-to the user. Memory gives context only. Planner, both reviewers and children
-keep memory, indexes, caches and graphs read-only. An authorized standalone
-Implementer can save significant work outside review using the installed
-memory skill and mark the evidence `self-checked` or `not-checked`. Leave
-unprepared projects untouched.
+Leave unprepared projects untouched. When memory is configured, use the
+installed `memory-query.mjs status` and `context` for this worktree. Reviewers
+first establish the allowed comparison, then follow the frozen review path.
+Never import a plan or prior report into a changes-only review. Inspect only
+relevant source lines and replacement decisions. Cite IDs, scope and gaps.
+Every role except Planner may contribute through Memory Service. Label your
+own evidence `self-checked` or `not-checked`. Keep host access limits intact.
 
 ## Additional skills
 

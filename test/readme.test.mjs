@@ -1,6 +1,6 @@
 // Doc and packaging guard: the root README exists and is accurate, every relative link in every README resolves,
 // and the facts a newcomer needs (the install command, the requirements, the invocation forms) are present.
-// Packaging: package.json runs this folder's tests, LICENSE is MIT (c) 2026 Salesao, CI runs on Node 20+.
+// Packaging: package.json runs this folder's tests, LICENSE is MIT (c) 2026 Salesao, CI runs on Node 24+.
 // Run: node --test test/readme.test.mjs  (also part of `npm test`).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -87,9 +87,9 @@ function withHome(run) {
 }
 
 const PI_BOOTSTRAP = 'node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"';
-const TARGETED_INSTALL = 'npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && ' + PI_BOOTSTRAP;
+const TARGETED_INSTALL = 'npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -a claude-code codex pi qoder && ' + PI_BOOTSTRAP;
 const ALL_INSTALL = 'npx skills add Salesao/orca-pod -g --all && ' + PI_BOOTSTRAP;
-const REMOVE = "npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -g -y";
+const REMOVE = "npx skills remove orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -g -y";
 
 /** Every markdown document of the skills plus the root README (the docs a newcomer can read). */
 function markdownDocs(dir = join(ROOT, "skills")) {
@@ -159,6 +159,7 @@ test("the root README links to the five skill READMEs, their SKILL.md files, the
     "skills/orca-pod-memory/README.md",
     "skills/orca-pod-memory/SKILL.md",
     "skills/orca-pod-memory-migrate/SKILL.md",
+    "skills/orca-pod-memory-maintenance/SKILL.md",
     "skills/orca-pod-form/README.md",
     "skills/orca-pod-form/SKILL.md",
     "skills/orca-pod-setup/references/settings.md",
@@ -258,7 +259,7 @@ test("the README carries the requirement facts (Orca, Node, git, Claude Code, Co
     "the orca CLI": "`orca`",
     "the orca-cli skill install command": "orca skills install --skill orca-cli",
     "the orca-cli skill check command": "orca skills installed",
-    "Node.js >= 18": "Node.js 18",
+    "Node.js >= 24": "Node.js 24",
     git: "git",
     "Pi subagent package": "npm:pi-subagents",
     "Pi subagent package version 0.81.0": "0.81.0",
@@ -401,7 +402,7 @@ test("the example config in the README passes the real validator (launch-provide
 
 // ── packaging ────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("package.json: the npm test glob runs the skill tests and test/*.test.mjs; Node >= 18; no dependencies", () => {
+test("package.json: the npm test glob runs the skill tests and test/*.test.mjs; Node >= 24; no dependencies", () => {
   const pkg = JSON.parse(read("package.json"));
   assert.equal(pkg.name, "orca-pod");
   assert.equal(pkg.license, "MIT");
@@ -409,7 +410,7 @@ test("package.json: the npm test glob runs the skill tests and test/*.test.mjs; 
   for (const glob of ["skills/orca-pod/scripts/*.test.mjs", "skills/orca-pod-setup/scripts/*.test.mjs", "test/*.test.mjs"]) {
     assert.ok(pkg.scripts.test.includes(glob), `npm test should include ${glob}`);
   }
-  assert.equal(pkg.engines.node, ">=18");
+  assert.equal(pkg.engines.node, ">=24");
   assert.equal(pkg.dependencies, undefined);
   assert.equal(pkg.devDependencies, undefined);
 });
@@ -420,11 +421,11 @@ test("LICENSE is MIT, 2026 Salesao", () => {
   assert.match(text, /Copyright \(c\) 2026 Salesao/);
 });
 
-test("CI runs npm test on Node 20 or newer", () => {
+test("CI runs npm test on Node 24 or newer", () => {
   const workflow = read(".github/workflows/test.yml");
   const version = /node-version:\s*["']?(\d+)/.exec(workflow);
   assert.ok(version, "no node-version in the workflow");
-  assert.ok(Number(version[1]) >= 20, `CI Node version is ${version[1]}`);
+  assert.ok(Number(version[1]) >= 24, `CI Node version is ${version[1]}`);
   assert.match(workflow, /run:\s*npm test/);
 });
 
@@ -433,8 +434,8 @@ test(".gitignore keeps the service folders out of the repository", () => {
   for (const entry of ["node_modules/", ".orca-pod/"]) assert.ok(lines.includes(entry), `.gitignore should list ${entry}`);
 });
 
-test("the six skills have the files `npx skills` needs: SKILL.md with name and description", () => {
-  for (const skill of ["orca-pod", "orca-pod-setup", "plan-blitz", "orca-pod-memory", "orca-pod-memory-migrate", "orca-pod-form"]) {
+test("the seven skills have the files `npx skills` needs: SKILL.md with name and description", () => {
+  for (const skill of ["orca-pod", "orca-pod-setup", "plan-blitz", "orca-pod-memory", "orca-pod-memory-migrate", "orca-pod-memory-maintenance", "orca-pod-form"]) {
     const text = read(`skills/${skill}/SKILL.md`);
     const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
     assert.ok(front, `skills/${skill}/SKILL.md has no frontmatter`);

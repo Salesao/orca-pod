@@ -164,12 +164,18 @@ Chat Planners save documents with file tools and request approval in the chat.
 
 ## Project memory
 
-Full setup prepares templates, a derived index and the managed `AGENTS.md`
-block. Basic searches sections by default with no model download.
-Optional Local AI uses multilingual E5-small. Select Automatic or a device in full setup. Run `memory-model.mjs list`
-for its requirements. Use `orca-pod-memory-migrate` to upgrade an existing
-project to Basic. Search settings are independent of role models. The
-[memory guide](../orca-pod-memory/README.md) covers offline installation,
-source verification, upgrades and rollback. During review keep memory, indexes,
-caches and graphs read-only. In the pipeline Implementer owns the sync after
-acceptance, subject to the applicable final verdict.
+Use Node.js 24 LTS or newer with built-in SQLite and FTS5. Run
+`memory-query.mjs status` in the worktree to see the generation, mode,
+effective profiles and editable Wiki location. Start a task with
+`memory-query.mjs context`, then open the relevant version and evidence.
+Basic is the offline default. Optional Local AI adds multilingual E5-small
+on the selected device. A fallback is reported in `diagnostics`.
+
+Linked worktrees share project knowledge. Check scope, revision and disputes.
+All roles except Planner can contribute observations through the local
+service. Reviewers preserve the frozen input. Planner can clarify a
+requirement after handoff. A plan approval cannot verify implementation.
+
+Use `orca-pod-memory-migrate` manually for legacy memory. Invoke
+`orca-pod-memory-maintenance` for a bounded maintenance pass outside review.
+See the [memory guide](../orca-pod-memory/README.md) for the CLI and recovery.

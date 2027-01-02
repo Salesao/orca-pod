@@ -10,35 +10,46 @@ const skills = fileURLToPath(new URL('../../', import.meta.url));
 const read = file => readFileSync(join(skills, file), 'utf8');
 const guide = read('orca-pod-memory/README.md');
 
-test('managed roles, standalone roles and child prompts pass evidence without transferring write access', () => {
-  const skill = read('orca-pod-memory/SKILL.md');
-  assert.match(skill, /only Implementer writes memory, outside review/);
-  assert.match(skill, /Coordinator, Planner, Reviewer, Chief Reviewer and all children read only/);
-  assert.match(skill, /indexes, caches, model settings and graphs read-only during review/);
+test('managed roles and helpers contribute scoped evidence without mutating review inputs', () => {
+  const skill = read('orca-pod/SKILL.md');
+  assert.match(skill, /Every role except Planner can contribute/);
+  assert.match(skill, /Only Planner may ask a targeted question/);
   assert.match(skill, /FINAL_APPROVED/);
   assert.match(skill, /SELF_VERIFIED/);
-  assert.match(read('orca-pod/SKILL.md'), /Coordinator, Planner, Reviewer and Chief Reviewer read/);
+  assert.match(skill, /memory-query\.mjs context/);
+  assert.doesNotMatch(skill, /only Implementer writes|activeContext\.md/i);
   const prompts = read('orca-pod/references/handoff-contracts.md');
-  assert.equal(prompts.match(/^MEMORY EVIDENCE: .*primary IDs and lines.*verification.*open questions/gm)?.length, 4);
+  assert.equal(prompts.match(/^MEMORY EVIDENCE: .*knowledge and version IDs.*primary IDs and lines.*verification.*open questions/gm)?.length, 4);
+  assert.equal(prompts.match(/^MEMORY: .*generation.*task.*budget.*review ID/gm)?.length, 4);
+  assert.match(read('orca-pod/references/standalone-review.md'),/ORCA_CHANGES_ONLY=1/);
+  assert.match(read('orca-pod/references/review-protocol.md'),/ORCA_REVIEW_ID/);
+  assert.match(read('orca-pod/references/planner-work.md'),/confirm --interactive/);
   for (const role of ['planner','implementer','reviewer','chief-reviewer']) {
-    assert.match(read('pod-' + role + '/SKILL.md'), /verify sources and replacements.*read-only/);
+    const prompt=read('pod-' + role + '/SKILL.md');
+    assert.match(prompt, /verify sources and replacements/);
+    if(role==='planner') assert.match(prompt,/Never publish ordinary cards/);
+    else assert.match(prompt,/Memory Service/);
+    if(role.includes('reviewer')) assert.match(prompt,/outside that snapshot/);
   }
   for (const host of ['claude', 'codex', 'omp', 'pi']) {
     const dir = join('orca-pod', 'agents', host);
     for (const file of readdirSync(join(skills, dir))) {
-      assert.match(read(join(dir,file)), /Keep project memory, indexes, caches and graphs read-only/, file);
+      const definition=read(join(dir,file)).replace(/\s+/g,' ');
+      assert.match(definition, /frozen review input/, file);
+      assert.match(definition, /Contribute scoped observations through Memory Service as yourself/, file);
+      assert.match(definition, /Never edit storage/,file);
     }
   }
-  assert.match(read('orca-pod-setup/SKILL.md'), /multilingual E5-small ONNX Q8/);
+  const setup=read('orca-pod-setup/SKILL.md');
+  assert.match(setup, /multilingual E5-small ONNX Q8/);
+  assert.match(setup,/--profiles <memory\.profileToken>/);
+  assert.match(setup,/orca-pod-memory-maintenance/);
 });
 
-test('both memory guides describe the shipped catalog and the same install, switch and rollback commands', () => {
+test('both memory guides cover shared model assets, manual migration and verified recovery', () => {
   const models = JSON.parse(read('orca-pod/scripts/memory-models.json'));
   for (const text of [guide,read('orca-pod-memory/README.ru.md')]) {
-    const blocks = [...text.matchAll(/^```bash\n([\s\S]*?)^```/gm)].map(m=>m[1]).join('\n');
-    for (const field of ['profileSpace','selectedSpace','space','compatible']) {
-      assert.ok(text.includes('`' + field + '`'), field);
-    }
+    const blocks = [...text.matchAll(/^```(?:bash|sh)\n([\s\S]*?)^```/gm)].map(m=>m[1]).join('\n');
     for (const model of models) {
       const row = text.split('\n').find(line=>line.startsWith('| `' + model.id + '` |'));
       assert.ok(row, model.id);
@@ -48,65 +59,69 @@ test('both memory guides describe the shipped catalog and the same install, swit
     }
     assert.deepEqual(models.map(m=>m.id), ['e5-small']);
     assert.doesNotMatch(blocks, /use legacy|rubert-tiny|qwen3|--engine/);
-    for (const cmd of ['memory-model.mjs" install', 'use local', 'use basic', 'import "$E5_DIR"',
-      '--index-only --drop-vectors', 'migrate.mjs" --preview', 'migrate.mjs" --apply',
-      '$OLD_POD/scripts/memory-sync.mjs" --index-only']) {
+    for (const cmd of ['install','import','use local','use basic']) {
       assert.ok(blocks.includes(cmd), cmd);
+    }
+    for (const token of ['Node.js 24','memory.sqlite','orca-pod-memory-migrate','orca-pod-memory-maintenance','restore']) {
+      assert.ok(text.includes(token),token);
     }
   }
 });
 
-test('the Basic quick start and all documented read commands work in an isolated installation', (t) => {
+test('Basic commands work in an isolated installation, with no legacy directory or model', t => {
   const root = mkdtempSync(join(tmpdir(), 'orca docs '));
   t.after(() => rmSync(root, {force:true, recursive:true}));
   const cwd = join(root, 'Проект камера'); // ru-fixture
   const installed = join(root,'installed skills');
+  const home = join(root,'private profile');
   mkdirSync(cwd);
-  for (const name of ['orca-pod','orca-pod-memory','orca-pod-setup']) {
+  mkdirSync(home);
+  for (const name of ['orca-pod','orca-pod-memory','orca-pod-setup','orca-pod-memory-migrate','orca-pod-memory-maintenance']) {
     cpSync(join(skills,name),join(installed,name),{recursive:true});
   }
-  const home = join(root,'private models');
-  const run = (script,...args) => {
+  const run = (script,args=[],input) => {
     const owner = script.startsWith('ensure') ? 'orca-pod-setup' : 'orca-pod';
     const result = spawnSync(process.execPath,[join(installed,owner,'scripts',script+'.mjs'),...args],
-      {cwd, encoding:'utf8', env:{...process.env, ORCA_MODEL_HOME:home}});
+      {cwd, input:input && JSON.stringify(input), encoding:'utf8', env:{...process.env,
+        HOME:home,USERPROFILE:home,ORCA_MODEL_HOME:join(home,'private models'),
+        ORCA_MEMORY_ROLE:'standalone',ORCA_SESSION_ID:'docs',ORCA_TASK_ID:'instructions'}});
     assert.equal(result.status, 0, script + ': ' + result.stderr);
     return result.stdout;
   };
   run('memory-init');
-  const path = 'docs/superpowers/specs/camera.md';
-  mkdirSync(join(cwd,'docs/superpowers/specs'),{recursive:true});
-  const sample = JSON.parse(guide.match(/^```json\n([\s\S]*?)^```/m)[1]);
-  assert.equal(sample.id, 'file:' + path);
-  const [heading,,body] = sample.citation.quote.split('\n');
-  assert.ok(guide.includes("'" + heading + "' '' '" + body + "' > " + path));
-  writeFileSync(join(cwd,path),sample.citation.quote + '\n');
-  run('memory-lint');
-  run('memory-sync','--index-only');
-  run('ensure-project-instructions');
-  const readCommands = [...guide.matchAll(/^node "\$POD\/scripts\/memory-query.mjs" (.*)$/gm)];
-  assert.ok(readCommands.length>=9);
-  const seen = new Set();
-  for (const [,command] of readCommands) {
-    // Parse only read-only CLI arguments. Never execute shell text from Markdown.
-    const args = [...command.matchAll(/"([^"]+)"|(\S+)/g)].map(m=>m[1]??m[2]).map(a=>a==='$SOURCE_ID'?sample.id:a);
-    const raw = JSON.parse(run('memory-query',...args));
-    assert.equal(raw.status,'CURRENT');
-    const result = raw.result;
-    seen.add(args[0]);
-    if (args[0]==='search' && args[1]==='routeCloudOverCellular') {
-      assert.equal(raw.diagnostics.mode,'basic');
-      assert.equal(result[0].id,sample.id);
-      assert.equal(result[0].ranks.lexical,1);
-      for (const [k,v] of Object.entries(sample.citation)) assert.deepEqual(result[0].citation[k],v);
-    }
-    if (args[0]==='show') assert.equal(result.text.trimEnd(),sample.citation.quote);
-    if (args[0]==='status') {
-      assert.equal(result.schemaVersion,2);
-      assert.equal(result.vectors,0);
-    }
-  }
-  assert.deepEqual([...seen].sort(),['context','links','recent','search','show','status','topics']);
-  assert.equal(existsSync(join(home,'models')),false);
-  assert.equal(existsSync(join(home,'runtime')),false);
+  try {
+    const path = 'docs/superpowers/specs/camera.md';
+    mkdirSync(join(cwd,'docs/superpowers/specs'),{recursive:true});
+    const text='Use routeCloudOverCellular for the camera.';
+    writeFileSync(join(cwd,path),text+'\n');
+    const card=JSON.parse(run('memory',['publish','-'],{operationId:'camera',subject:'Camera routing',text,
+      scope:{project:true},evidence:[{source:'camera',path,method:'observed',fragment:text}]}));
+    run('memory-lint');
+    run('memory-sync',['--index-only']);
+    run('ensure-project-instructions');
+    const query=(...args)=>{
+      const raw=JSON.parse(run('memory-query',args));
+      assert.equal(raw.status,'CURRENT');
+      return raw;
+    };
+    const {result}=query('status');
+    assert.equal(result.selection,'basic');
+    assert.equal(result.schemaVersion,1);
+    assert.equal(result.vectors,0);
+    assert.ok(existsSync(result.wiki));
+    const exact=query('search','routeCloudOverCellular','--limit','5','--explain');
+    assert.equal(exact.diagnostics.mode,'basic');
+    assert.equal(exact.result[0].id,card.id);
+    assert.equal(exact.result[0].ranks.lexical,1);
+    const shown=query('show',card.id).result[0];
+    assert.equal(shown.text,text);
+    assert.equal(shown.evidence[0].path,path);
+    assert.equal(shown.evidence[0].fragment,text);
+    query('search','camera','--history');
+    query('search','camera','--mode','basic');
+    query('links',card.id);
+    for (const name of ['topics','recent','context']) query(name);
+    assert.equal(existsSync(join(cwd,'.orca-pod/memory')),false);
+    assert.equal(existsSync(join(home,'private models')),false);
+  } finally { run('memory',['close']); }
 });

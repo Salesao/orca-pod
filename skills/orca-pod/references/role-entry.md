@@ -15,11 +15,17 @@ Follow the shared [invariants](../SKILL.md#invariants) and [memory ownership rul
 
 ## Before acting
 
-- Read `MEMORY.md` and `activeContext.md` in the prepared project. Use
-  `orca-pod-memory` for focused searches. Verify primary lines and replacements.
-  Report the decision, source IDs, lines, verification and remaining questions.
-  Only Implementer may sync outside review under the applicable verdict rules.
-  During review keep memory, indexes, caches and graphs read-only.
+- Use the supplied `orca-pod-memory` skill and run the installed
+  `memory-query.mjs context --adaptive` for this task and tree. Set `ORCA_MEMORY_ROLE`
+  to the assigned role in lowercase, `chief` for Chief Reviewer. Bind the
+  task, session and agent IDs as described in the handoff contract.
+  Reviewers freeze the input before reading. Verify primary lines, scope,
+  verification and replacements. Mark open questions. Planner reads and
+  asks targeted questions. Other roles contribute through Memory Service
+  only within the assignment. Preserve all frozen review inputs.
+  Follow context with a targeted adaptive search. Pass version IDs and
+  unresolved constraints between roles. Avoid forwarding the same full
+  search results to every role. Each reviewer checks its own frozen sources.
 
 - A direct user decision, a role assignment and a service notice have different authority.
   `SERVICE:` introduces operational information, including delivery and address updates.

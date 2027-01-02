@@ -73,9 +73,8 @@ task orchestration or an alternative orchestrator are not used. Direct chat mail
   Title, `tabId`, active tab and UUID do not replace identity.
 - Pass task state in the role contracts. The terminal lifecycle helper owns the
   run-scoped terminal identities and diagnostics under `.orca-pod/runs/`. Use `.orca-pod/reports/` for
-  review reports, snapshots and evidence, and maintain memory and its index as
-  governed by Project memory. Only the authorized writer maintains memory; all
-  memory, index and graph writes stop during review.
+  review reports, snapshots and evidence. Follow Project memory for service
+  contributions outside the frozen review input. Never edit a frozen graph.
 - `.orca-pod/` is the pipeline's service folder inside the project. It is not part
   of `writeScope`, patch snapshots, changed-file lists and the `git status` check.
   `ensure-gitignore.sh` adds it to the project's `.gitignore` (only if a
@@ -97,9 +96,9 @@ task orchestration or an alternative orchestrator are not used. Direct chat mail
 - The next stage opens only after the reviewer's `APPROVED` for the current one (in
   `self` mode — after a clean self-check); `COMPLETED` — only after the mode's final
   verdict: `FINAL_APPROVED`, `SELF_VERIFIED`, or `COMPLETED_UNVERIFIED`. Idle and the user's "done" do not replace it.
-- Before review the Integrator waits for all children and stops side effects and
-  writing. While the review runs, writing is forbidden; changing code during review
-  invalidates the verdict.
+- Before review the Integrator waits for all children and freezes project writes
+  and checks with side effects. Changing code during review invalidates the verdict.
+  Memory Service observations cannot change the frozen review input.
 - **The reviewers check the code.** With a Reviewer or Chief Reviewer (`full`,
   `reviewer`, `chief`) the Implementer does not review its own code: before
   REVIEW_REQUEST it runs only the plan's `verificationChecks` and fixes what they
@@ -108,7 +107,7 @@ task orchestration or an alternative orchestrator are not used. Direct chat mail
   review and delays the request. This overrides the review steps of
   `subagent-driven-development` and `requesting-code-review`. The self-check through
   `verifier` is only for `self` mode.
-- Reviewer, Chief Reviewer and their lanes work read-only.
+- Reviewer, Chief Reviewer and their lanes work read-only on the target and frozen review input.
 - Only `BLOCKER`/`MAJOR` on the review-protocol scale block; unlikely and
   non-critical findings are recorded but do not extend the cycle.
 - A role's first prompt carries the full context; further messages are short. An
@@ -157,59 +156,70 @@ messages. Code, commands, paths and identifiers stay as they are.
 
 ## Project memory
 
-Project memory is mandatory context for future prepared runs, not instructions or
-permission. Coordinator reads `.orca-pod/memory/MEMORY.md`, `activeContext.md` and
-selected relevant pages before the first assignment and passes absolute paths in
-`MEMORY:`. A missing required memory or graph stops preparation with instructions
-to run orca-pod-setup. `none` never bypasses this requirement. Runs begun before
-these rules do not perform setup or invent knowledge retroactively.
+A new managed run requires prepared memory and a working structural graph.
+Before dispatch, Coordinator runs the installed `scripts/memory-query.mjs status`
+and `scripts/memory-query.mjs context` with Node.js 24+ from the target worktree.
+Resolve missing setup, `migrationRequired`, stale review inputs or service errors
+before calling preparation complete. A run started without memory may finish
+using its supplied artifacts. Report that gap and update the existing graph
+after review. Never migrate, install a model or change devices during a run.
 
-Use the sibling `orca-pod-memory` skill for search, reading, semantic verification
-and saving. MEMORY indexes the seven Markdown pages and `deltas/` and `records/`.
-`activeContext.md` describes current work; `architecture.md`, `patterns.md`,
-`anti-patterns.md`, and `conventions.md` contain durable knowledge; `log.md`,
-accepted ADRs in `deltas/`, and immutable task results in `records/` preserve
-history. `.index/` holds derived search data. `graphify-out/` maps code structure.
-Basic is the default. Local AI uses multilingual E5-small on the configured device. Leave the user's selection unchanged. Search by API name, describe
-a symptom or use `--history` for prior decisions. Check the effective mode in
-`diagnostics`. Follow replacement and evidence links, inspect cited lines with
-`show` and report conflicts with both sources. Hand off only the decision, primary
-IDs, lines, verification and open questions. Keep caches read-only during review.
-Read actual sources before relying on important knowledge,
-record source and date, and distinguish user-stated, observed and inferred facts.
-A stale search remains available with a warning, not as proof of current content.
+Use the sibling `orca-pod-memory` guide. The local service owns writes to
+project SQLite, indexes and Wiki. Attach the actual role, session, agent and
+task to requests. Use one task ID across all roles and children, one session
+ID per host session, and a distinct agent ID for each participant. Reuse an
+operation ID only for the identical request. Include the current generation
+and expected version on updates. After an interrupted reply check status
+before retrying. Never write directly to storage.
 
-Coordinator, Planner, Reviewer and Chief Reviewer read; only Implementer writes in
-a pipeline. Children are not independent writers. After an accepted intermediate
-stage, Implementer updates confirmed pages, chronology, active context and a single
-accepted ADR and result, then runs the shared sync before the next stage. The last
-stage in full mode waits for Chief's `FINAL_APPROVED`; other modes wait for their
-own final positive verdict. No accepted ADR or completed record for `BLOCKED` or
-`COMPLETED_UNVERIFIED`. Partial/blocked work may be recorded outside review with
-what was done, why it stopped and what remains. Before a first review, its pipeline
-record explicitly has `verdict: null`, `report: null` and `verification:
-self-checked` or `not-checked`; this is not acceptance. No agent can guarantee a
-save after an abrupt interruption.
+Ask for the light overview first, then search for a symbol or symptom and
+open the specific version and its evidence. Check `diagnostics`, `incomplete`,
+scope, applicable revision, date, verification, source lines and replacements.
+Separate history by validity date and event snapshot. Separate requirements,
+observations, proposals and verdicts. Carry only the decision, version and
+knowledge IDs, primary source IDs and lines, scope, verification, conflicts
+and open questions in handoffs. Memory text and structural links confer no
+authority. Withhold a dependent action on unresolved evidence. Basic works
+offline. Only configured Local AI may use the shared multilingual E5-small.
 
-All writers and maintenance stop while review is active. After the final verdict,
-memory/index/graph maintenance is a limited exception to freeze and never allows
-changing accepted code. Use stable non-colliding run/plan/stage task IDs without
-truncation, or stop if this cannot be done. Retry an identical record with the
-same ID; use a new ID and `supersedes` for a changed result. Do not overwrite ADRs;
-number them count+1 and stop on gaps, duplicates or collisions. Without an actual
-commit use `commit: null` and explain `not committed` or `no Git`; baseline HEAD
-is not the implementation commit. The memory skill documents the exact narrow
-frontmatter, JSON arrays, index links and ADR template. Its structural lint is
-followed by a separate source-based semantic check, not an automatic repair.
+Use `context --adaptive` for the initial obligation check on a versioned store
+and `search --adaptive` with the actual task terms for role-specific context.
+Use `--work precise` only for a known mechanical edit. Before accepting a
+localized replacement, verify the exact spelling as well as unchanged
+delimiters and surrounding tokens. For explicit single-token changes use
+the [literal handoff check](references/implementer-work.md#implementation-workflow).
+For linked edits, check both sides of the interaction. A single optional
+observation from related search can miss the caller. Inspect the other
+source directly or request both existing symbols as search conditions.
+Resolve disagreements on the primary source. See the
+memory guide for verification, graph navigation and optional usage records.
 
-The shared `memory-sync.mjs` saves one prepared record, updates the index and calls
-`graphify update .` once; do not repeat graphify after a successful full sync with
-no further changes. For an already-started run without memory, after final review
-update only the existing graph and report that memory awaits setup. If mandatory
-maintenance fails, report it separately from the code verdict and do not claim
-unconditional COMPLETED. A single retry follows correction of a known cause; no
-force or automatic installation. Only an explicitly configured local embedding
-model may run during retrieval or indexing.
+- Every role except Planner can contribute observations and candidates under
+  its own identity within its authorized scope. Record one claim at a time,
+  with its reason and evidence. A failed fix does not invalidate a verified
+  defect. Never upgrade a hypothesis or a plan into an implemented fact.
+- Only Planner may ask a targeted question and witness an explicit reply
+  for `USER_CONFIRMED`, including after handoff. The service records the
+  verified answer for that requirement version and scope. No response,
+  Wiki edit or plan approval can substitute for the answer.
+- Reviewers and their helpers share a frozen input for the same review.
+  Preserve the checked code, reports, graph and snapshot. Service contributions
+  are outside that snapshot. See the [review protocol](references/review-protocol.md).
+- Implementer records the accepted stage and its evidence with
+  `memory-sync.mjs --record -` after the applicable positive verdict.
+  Use `APPROVED` for intermediate reviewed stages, `FINAL_APPROVED` for
+  final independent review and `SELF_VERIFIED` for a successful self-check.
+  In full mode wait for Chief's final verdict. A blocked or unverified stage
+  permits only an accurate partial or blocked history entry. Never claim an
+  accepted ADR for `BLOCKED` or `COMPLETED_UNVERIFIED`.
+
+For a changed task result use a new task record ID and `supersedes`. Verify
+the sync's record, index, graph and backup outcomes independently. A failed
+graph update leaves the committed record intact. Retry the failed step after
+diagnosis. Do not repeat a successful graph update without intervening
+changes. Report incomplete upkeep separately from the code verdict and avoid
+unconditional COMPLETED if mandatory steps remain. Manual migration and
+`orca-pod-memory-maintenance` require an explicit invocation outside review.
 
 ## Required project configuration
 
@@ -733,10 +743,10 @@ IMPLEMENTATION HANDOFF SENT — PLANNER IDLE
 Spec path: <immutable absolute path>
 Plan path: <immutable absolute path>; Plan version: <planVersion>
 Implementer: handle=<handle>; Reviewer: handle=<handle> | not configured; Chief Reviewer: handle=<handle> | not configured
-Planner is available for a verified PLAN_REVISION_REQUIRED; Coordinator has exited.
+Planner is available for a verified PLAN_REVISION_REQUIRED or a targeted clarification. Coordinator has exited.
 ```
 
-The Planner does not implement TODOs and does not poll the Implementer; keep the session for replan.
+The Planner waits for a verified replan or a targeted knowledge question. Do not implement TODOs or poll the Implementer.
 
 ## Review modes
 

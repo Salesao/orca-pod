@@ -6,6 +6,14 @@ Use the common [review method](review-protocol.md#review-work),
 managed protocol's stage verdicts, attempt limits and delivery apply to
 managed runs. Here, give the report to the user.
 
+## Memory during review
+
+Establish the comparison and supplied materials before consulting memory.
+When working on changes alone set `ORCA_CHANGES_ONLY=1` for yourself and every
+helper. Use the [frozen review procedure](review-protocol.md#memory-snapshot)
+with `ORCA_MEMORY_ROLE=reviewer` or `chief`. The user may provide additional
+material on a later pass. A memory hit does not count as supplied material.
+
 ## Current Git changes
 
 Use the comparison the user supplies, including a commit range (with the

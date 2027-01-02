@@ -151,7 +151,10 @@ plan approval, a stage verdict, or verified diagnostic coverage.
 LANGUAGE: <tag>
 Task: <bounded work and expected evidence>
 Paths: <read scope and explicit write scope, if any>
-Keep project memory, indexes, caches and graphs read-only. Cite primary IDs and lines if used.
+Memory: <task, session, parent ID, child ID, scope, snapshot or review ID, remaining budget>.
+Use the same frozen input and changes-only filter as the parent. Verify primary IDs and lines.
+Contribute observations through Memory Service in your own permitted role. If unavailable,
+return the scoped evidence to the parent with your identity and verification gaps.
 Time budget: <seconds and expected evidence within the budget>
 Tests: not requested — do not write, change or run them | <the requested tests>.
 Checks: <exact approved commands>

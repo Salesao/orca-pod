@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -177,3 +177,34 @@ test('new skill has discovery metadata and documents all five host agents', () =
   assert.match(skill, /same shell (?:call|command)/i);
   for (const file of ['README.md', 'README.ru.md']) assert.ok(existsSync(path.join(ROOT, 'skills/orca-pod-form', file)), file);
 });
+
+test('OMP standalone memory skills use the installed service and preserve existing entries', () => withTree(({home,cwd}) => {
+  const docs = ['README.md','README.ru.md'].map(name=>readFileSync(path.join(ROOT,name),'utf8'));
+  const commands = docs.map(doc=>[...doc.matchAll(/^```bash\n([\s\S]*?)^```/gm)].map(m=>m[1]).find(c=>c.includes('for name in orca-pod-memory ')));
+  assert.ok(commands[0]);
+  assert.equal(commands[0],commands[1]);
+  const run = () => spawnSync('sh',['-c',commands[0]],{cwd,encoding:'utf8',env:{...process.env,HOME:home}});
+  const target=path.join(home,'.omp/agent/skills');
+  const source=path.join(home,'.agents/skills');
+  const names=['orca-pod-memory','orca-pod-memory-migrate','orca-pod-memory-maintenance'];
+  assert.equal(run().status,0);
+  for(const name of names){
+    assert.equal(existsSync(path.join(target,name)),false);
+    mkdirSync(path.join(source,name),{recursive:true});
+    writeFileSync(path.join(source,name,'SKILL.md'),name);
+  }
+  mkdirSync(path.join(target,names[1]),{recursive:true});
+  writeFileSync(path.join(target,names[1],'keep'),'existing');
+  for(let i=0;i<2;i++){
+    assert.equal(run().status,0);
+    for(const name of [names[0],names[2]])assert.equal(readlinkSync(path.join(target,name)),path.join(source,name));
+    assert.equal(readFileSync(path.join(target,names[1],'keep'),'utf8'),'existing');
+  }
+}));
+
+test('redirected HOME does not fall through to a setup from the account home', t => withTree(({root,home,cwd,skillDir})=>{
+  t.mock.method(os,'userInfo',()=>({homedir:root}));
+  mkdirSync(path.join(root,'.orca-pod'));
+  makeSetup(path.join(root,'.agents','skills'));
+  assert.equal(findSetupSkill({skillDir,cwd,home}),null);
+}));

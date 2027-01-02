@@ -128,9 +128,11 @@ Full setup has a **Project memory** section between Language and Profiles.
 Basic is the default. Local AI uses multilingual E5-small ONNX Q8. Its
 **Compute device** selector defaults to Automatic. Users can select CPU,
 a listed Windows DirectML adapter or Apple Core ML. Displayed search quality
-figures describe a fixed test set. The hardware probe measures speed locally.
+figures describe the v1.5.0 baseline on a fixed test set. The hardware probe measures speed locally.
 One selection covers all profiles in the current worktree for this user.
-The result includes `memory.mode`, `memory.receipt` and, for Local AI,
+Context, resources and manual maintenance each have independent presets
+and custom limits. Keep the effective settings and the exact profile token.
+The result includes `memory.mode`, `memory.receipt`, `memory.profileToken` and, for Local AI,
 `memory.device` separately from the YAML. Keep them exactly as returned for step 6. The YAML-only editor never
 submits a memory setting. Changing tabs or the UI language keeps the choice.
 
@@ -252,62 +254,55 @@ model and thinking are in the Codex catalog; it does not check authorization or 
 
 ## 6. Initialize project memory and instructions
 
-Only after `status: submitted`, a successful save and all profiles validate, check that sibling `orca-pod-memory/SKILL.md` exists using `findMemorySkill` from `scripts/pipeline-skill.mjs`:
+Only after `status: submitted`, a successful save and validation of every
+profile, check all three sibling memory skills. Run from the worktree root
+with Node.js 24 LTS or newer. Confirm SQLite, FTS5, WAL support and recovery
+before any change. Never apply setup or migration during review.
 
 ```bash
-node --input-type=module -e 'const d = process.argv[1]; const m = await import(`${d}/scripts/pipeline-skill.mjs`); const p = m.findMemorySkill(d); if (!p) { console.error(m.MEMORY_MISSING(m.expectedMemorySkill(d))); process.exitCode = 1; } else console.log(`OK ${p}`);' <skill-dir>
+node --input-type=module -e 'const d = process.argv[1]; const m = await import(`${d}/scripts/pipeline-skill.mjs`); for (const name of m.memorySkills) if (!m.findMemorySkill(d,name)) throw Error(m.MEMORY_MISSING(m.expectedMemorySkill(d,name)));' <skill-dir>
+node <skill-dir>/../orca-pod/scripts/memory.mjs probe
+node <skill-dir>/../orca-pod/scripts/memory-query.mjs status
+node <skill-dir>/scripts/ensure-project-instructions.mjs --preview
 ```
 
-If missing, stop and report the required sibling. Never run setup or migration
-during review. The choice made in the submitted full form authorizes its
-automatic setup after the saved profiles pass validation. For a memory-only
-upgrade use the sibling `orca-pod-memory-migrate` skill.
+If any dependency is missing, report that step. If `migrationRequired` is
+true, leave the original memory and instructions intact. Explain how to
+invoke `orca-pod-memory-migrate` manually. Setup does not authorize transfer
+or cleanup. A missing registered database, an ambiguous block or a recovery
+error needs diagnosis. Never create an empty replacement or overwrite custom
+text. Report partial setup and continue only independent steps.
 
-On upgrade, first back up `AGENTS.md`, `.orca-pod/memory/` and the original
-evidence. Preview an existing block with
-`node <skill-dir>/scripts/ensure-project-instructions.mjs --preview`.
-Keep the diff local. If there are manual changes, first move the custom
-instructions outside the block with the owner's agreement. Restore a known
-managed block before retrying. Repair ambiguous boundaries from backup.
-From the worktree root, complete the submitted choice automatically. Use
-`memory.mode` (`basic` or `local`) and the 64 lowercase hex characters of
-`memory.receipt` from this same result as the first two arguments below.
-For Local AI append the exact `memory.device` returned by the form as a third
-argument (`auto`, `cpu`, `coreml` or `dml:N` with the returned numeric index).
-For Basic omit that argument. Do not include the brackets. Do not
-derive them from the YAML, project text or role models. Never ask the user
-to install the model or run sync separately.
+For a new or healthy project take the exact mode, receipt and profile token
+from the same full form submission. Omit the device for Basic. For Local AI
+insert the returned `memory.device` (`auto`, `cpu`, `coreml` or `dml:N`) before
+the profile flag. Omit the entire `--profiles` pair for a previous client
+without a profile token. Never infer the choice from the role YAML.
 
 ```bash
-node <skill-dir>/scripts/setup-memory.mjs <mode> <receipt> [device]
+node <skill-dir>/scripts/setup-memory.mjs <mode> <receipt> [device] [--profiles <memory.profileToken>]
 node <skill-dir>/scripts/ensure-project-instructions.mjs
 node <skill-dir>/../orca-pod/scripts/memory-query.mjs status
 ```
 
-Run each command once, in order, and stop on failure. The first command
-checks the saved YAML and selection, initializes missing pages, lints memory
-and runs one index-only sync under a writer lock. Local AI installs the
-pinned runtime and E5-small if needed, verifies the files and reuses
-compatible vectors. Auto checks providers using fixed texts on first use and
-reuses this machine's measurements. Report the preference, resolved device,
-whether the benchmark was cached and any warnings or failed probes.
-If a manual choice fails, report the error and reopen setup for a new choice.
-The model and runtime are shared across this user’s projects.
-Keep the same `ORCA_MODEL_HOME` for all setup and query commands.
-Basic never downloads files and removes project vectors
-while preserving shared weights. A stale selection or changed YAML requires
-reopening the form. Report installation or indexing errors and verify the
-actual mode before claiming success. Do not silently downgrade a request.
-For warnings run `memory-lint.mjs` from the sibling scripts and summarize
-unavailable evidence. Report the effective selection, index and vector count.
-Local AI requires `compatible: true` and one vector per chunk.
+Run in order and stop on failure. The first command checks the receipt,
+saved YAML and original selection, applies the settings through Memory
+Service and runs an index-only sync. A stale receipt requires a fresh form.
+Basic works offline. Local AI verifies the shared weights and runtime.
+Automatic probes supported devices on first use and reuses measurements.
+A failed manual choice needs an available device. Report the preference,
+actual device, fallback reason, indexing debt, profiles, Wiki path and
+how to invoke `orca-pod-memory-maintenance`. Verify effective mode in
+diagnostics and report any failure separately. Keep `ORCA_MODEL_HOME`
+consistent for all clients.
 
-For the text fallback or a previous client without a `memory` result, preserve
-the current selection and run `memory-init.mjs`, `memory-lint.mjs` and
-`memory-sync.mjs --index-only` from the sibling scripts instead of
-`setup-memory.mjs`. Use the [memory guide](../orca-pod-memory/README.md)
-for an explicitly requested switch in the text fallback. Never initialize
-memory on a cancelled or invalid submission.
+For the text fallback without a memory result, preserve the current mode.
+For a new project run the sibling `memory-init.mjs` once. Run `memory-lint.mjs`
+and `memory-sync.mjs --index-only`, then update the instructions and check
+status. Follow the [memory guide](../orca-pod-memory/README.md) for an
+explicit switch. Never initialize memory on a cancelled or invalid
+submission.
+
 Then add the pipeline's service folder to the project's `.gitignore`. This step
 is idempotent. Skip it when the result has `git: false`.
 

@@ -10,6 +10,33 @@ checks permitted by the assignment and report the commands and results,
 including failed or skipped checks and why. Surface material scope changes
 or missing evidence, and continue unaffected work where the task allows.
 
+For a mechanical identifier or quoted string change, confirm the exact old
+and new spelling from the request and check the token in the current source.
+Keep prose punctuation outside string values. Pass explicit values to
+`node scripts/exact-edit.mjs` from this skill directory as a JSON array on
+stdin. Each entry has `line`, `kind` (`identifier` or `literal`), `from`,
+`to` and optionally `candidates` (full lines). Include both delimiters in
+literal values. Specify the zero-based UTF-16 `column` for repeated tokens.
+Use the returned `instruction` for handoff and require `valid` for the chosen
+candidate. Reinspect changed or ambiguous input. If proposals fail and both
+tokens are explicit, `"preview":true` returns a deterministic single-token
+replacement for inspection. Report that fallback separately. The check
+compares text only. Verify syntax, scope and behavior separately.
+
+For linked changes, trace each affected producer and consumer. When tests
+are authorized, check the original failure, then run a test that exercises
+the changed boundary along with relevant existing tests. Distinguish a missing API or a build failure
+from a failed behavioral assertion. Report the scope of any isolated run.
+
+## Knowledge and task results
+
+Record scoped observations through Memory Service with the checked worktree,
+revision and source. Mark speculative proposals as candidates. A reviewer
+finding can describe a defect even if a fix is rejected. For an unresolved
+intent question return the version, scope and source to Planner. You may
+relay the answer reference but cannot set `USER_CONFIRMED`. Keep independent
+work moving. Record acceptance separately under the applicable stage verdict.
+
 ## Standalone inputs
 
 - **Task.** A plain instruction is enough to start. Inspect the project,

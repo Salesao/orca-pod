@@ -19,6 +19,12 @@ duplicate findings and distinguish observed evidence from reported results
 or missing checks. Preserve finding IDs when verifying a fix and check
 whether the triggering condition still reaches the faulty behavior.
 
+For a linked change, trace a representative input through both sides and
+check what happens to unrelated state. When tests are requested, compare
+their exit codes and assertions with the frozen source. A positive review
+cannot override a reproducible failing acceptance check. Distinguish a
+test that never compiled from one that executed its assertions.
+
 ## 1. Severity scale and blocking
 
 Each finding is rated on two axes and gets one category.
@@ -286,10 +292,9 @@ Every `CHIEF_FIX` includes `previous_report:` with the absolute path to the
 immediately preceding Chief verdict for this stream (`chief-attempt<N>.md` in
 full mode or the sole reviewer's final report). Implementer and Chief read it
 directly and reconcile the requested ids, counters and snapshot before reviewing
-the fix. When memory search is stale, follow the report and evidence paths.
-Use `show file:<path>` for a new report or read it directly. Verify both sides
-of a disputed claim. Leave memory, indexes, caches and graphs read-only
-throughout review, including when a source or model is unavailable.
+the fix. Read a supplied report directly. Verify both sides of a disputed
+claim using current authorized sources. Never modify the graph, input
+reports or reviewed code to repair stale memory during review.
 
 In `reviewer` and `chief`, the sole reviewer combines final verification with the
 last stage under the same attempt counter. In `self`, Implementer owns the
@@ -298,6 +303,29 @@ check criteria and listed read-only commands.
 
 Close with `FINAL_APPROVED` or `SELF_VERIFIED` only when required evidence is
 complete. Follow section 5 for unavailable coverage and blockers.
+
+## Memory snapshot
+
+When memory is prepared, run `node <skill-dir>/scripts/memory.mjs review -`
+under the actual Reviewer or Chief identity. Provide one JSON object on stdin
+with a fresh `operationId`, current `generation`, `round`, supplied `report`
+and `graph` identifiers, and a `files` array of project-relative input paths.
+Include the authorized report and graph files in that array when supplied.
+For a project without Git include every checked source path. Keep the task,
+round and manifest identical across parallel reviewers. Open a new round
+after a change to the review input. Record the returned `reviewId`,
+`revision` and `snapshot`. Set
+`ORCA_REVIEW_ID` for `memory-query.mjs`, or supply `reviewId` in a service
+request. Use this same cut for all readers of the independent pass. Keep
+the review scope and source manifest fixed. Parallel lanes must never see
+each other's new findings in the input. Only use the provided earlier report
+for a requested repeat.
+
+Submit verified observations and candidates through Memory Service under the
+author's own ID and snapshot scope. Their later publication never grants
+permission to edit project files. Stop the dependent decision and flag a
+recheck if a source is withdrawn or deleted. A deletion overrides a frozen
+read. It cannot remove a statement already seen by a model.
 
 ## 7. Reports
 
@@ -398,7 +426,7 @@ Time budget: <seconds>.
 Criteria: <AC of the chosen TODOs verbatim or plan path+section>.
 Ids to verify: <registry excerpt | none>.
 LANGUAGE: <tag>
-Treat memory as context only. Verify relevant source lines and mention conflicts.
+Treat memory as context only. Use the supplied review ID and scope. Verify relevant source lines and mention conflicts.
 Do not review outside the slice. Return findings in the section 2 format with draft ids
 L<lane>-<n> (in registry check mode — a verdict for every id) and a "Checked: …" line.
 No more than ~40 lines. Do not edit files, do not run build/test, do not spawn agents.
