@@ -18,15 +18,19 @@ const home = () => {
 const projectPath = root => path.join(home(), 'projects', digest(fs.realpathSync(root)) + '.json');
 export {home as modelHome};
 
-export function readSelection(root) {
+export function readSelection(root, binding, {inspectLegacy=false,optional=false}={}) {
+  const missing=optional ? undefined : {mode:'basic'};
   let raw;
   try { raw = fs.readFileSync(projectPath(root), 'utf8'); }
   catch (error) {
-    if (error.code === 'ENOENT') return {mode: 'basic'};
+    if (error.code === 'ENOENT') return missing;
     throw new Error('Cannot read model settings');
   }
   let setting;
   try { setting = JSON.parse(raw); } catch { throw new Error('Invalid model settings'); }
+  // A pre-init choice belongs to the original directory. A replacement at
+  // the same path must keep the default, even before its first registration.
+  if (binding && (!inspectLegacy || setting?.initialBinding) && setting?.initialBinding !== binding) return missing;
   if (setting?.mode === 'basic') return {mode: 'basic'};
   if (setting?.mode === 'local' && setting.id === model.id && validDevice(setting.device ?? 'cpu')) {
     const device = setting.device ?? 'cpu';
@@ -283,6 +287,31 @@ const usage = [
 
 async function main([command, id, ...args]) {
   const root = process.cwd();
+  async function project() {
+    const {resolveProject}=await import('./store/project.mjs');
+    return resolveProject(root);
+  }
+  async function writable() {
+    const p=await project();
+    if (p.legacy) {
+      const {request}=await import('./store/client.mjs');
+      if (!p.projectId || (await request(root,{command:'status'})).migrationRequired)
+        throw Error('MIGRATION_REQUIRED: run orca-pod-memory-migrate manually');
+    }
+    return p;
+  }
+  let selectedProject;
+  const publish=async setting=>{
+    const p=await writable();
+    if(p.binding!==selectedProject.binding) throw Error('Project changed. Select the mode again.');
+    if(!p.projectId) {
+      select(p.root,{...setting,initialBinding:p.binding});
+      return {...setting,next:'memory-init.mjs'};
+    }
+    const {request}=await import('./store/client.mjs');
+    await request(root,{command:'configure',operationId:randomUUID(),setting,expectedBinding:p.binding});
+    return {...setting,next:'memory-sync.mjs --index-only'};
+  };
   if (!command || command === '--help' || command === 'help') return {usage};
   if (command === 'list' && !id) return list();
   if (command === 'devices' && !id) return deviceInventory();
@@ -292,7 +321,8 @@ async function main([command, id, ...args]) {
     return benchmark(deviceInventory(),{refresh:true});
   }
   if (command === 'status' && !id) {
-    const selected = readSelection(root);
+    const p=await project();
+    const selected = p.projectId ? (await (await import('./store/client.mjs')).request(root,{command:'status'})).result.setting : readSelection(p.root,p.binding,{inspectLegacy:true});
     const status = {selected, home: home(), runtime: runtimeAvailable()};
     if (selected.mode === 'local') {
       const profile = modelProfile(selected.id,selected.device);
@@ -314,16 +344,17 @@ async function main([command, id, ...args]) {
   }
   const profile = modelProfile();
   if (command === 'use' && args.length <= 1) {
-    if (id === 'basic' && !args.length) return selectBasic(root);
+    selectedProject=await writable();
+    if (id === 'basic' && !args.length) return publish({mode:'basic'});
     if (id === 'local' || id === model.id) {
       const preference = args[0] ?? 'auto';
       if (preference !== 'auto' && !validDevice(preference)) throw new Error(usage);
       if (preference === 'auto' && !localModelPresent()) {
-        return saveSelection(root,{...modeSetting('local'),preference,pending:true});
+        return publish({...modeSetting('local'),preference,pending:true});
       }
       if (preference !== 'cpu') await verifyModel(modelProfile());
       const {setting,...info} = await resolveLocalDevice(preference);
-      return {...saveSelection(root,setting),...info};
+      return {...await publish(setting),...info};
     }
   }
   // Accept the previous explicit E5 spelling in existing scripts.

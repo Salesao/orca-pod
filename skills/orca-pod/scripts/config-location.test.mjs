@@ -413,3 +413,14 @@ test("CLI where outside Git: git false, the folder from --cwd", () => withoutGit
   assert.equal(location.git, false);
   assert.equal(location.activePath, path.join(root, ".orca-pod", "orca-pod.yaml"));
 }));
+
+test("plainFolderRoot stops at the account home when HOME is redirected", async t => {
+  const {default:os}=await import("node:os");
+  withTemp(root=>{
+    t.mock.method(os,"userInfo",()=>({homedir:root}));
+    const child=path.join(root,"child");
+    mkdirSync(child);
+    mkdirSync(path.join(root,".orca-pod"));
+    assert.equal(plainFolderRoot(child,path.join(root,"sandbox")),child);
+  });
+});

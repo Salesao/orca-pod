@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {request} from './store/client.mjs';
+import {resolveProject} from './store/project.mjs';
 import { fileURLToPath } from 'node:url';
 import { existsSync, realpathSync } from 'node:fs';
 import { projectRoot, readLocalFile } from './memory-files.mjs';
@@ -7,7 +9,7 @@ import { walk } from './memory-knowledge.mjs';
 import { countChunks, selection, queryCosines, vectorStatus } from './memory-vectors.mjs';
 import { readById, collectCorpus, readIndex, checkFreshness, forSearch } from './memory-index.mjs';
 
-const usage = 'Usage: memory-query.mjs search <query> [--mode basic|local] [--history] [--explain] [--limit N] | show <id> [--offset N] | recent [--limit N] | context | status | links <id> | topics';
+const usage = 'Usage: memory-query.mjs search <query> [--mode basic|local] [--history] [--adaptive] [--work auto|precise|related|investigate|design|history] [--symbol NAME] [--anchor LINE] [--explain] [--limit N] | show <id> [--offset N] | recent [--limit N] | context [--adaptive] | status | links <id> | topics';
 function parse(args) {
   const command=args.shift();
   if (!['search','show','recent','context','status','links','topics'].includes(command)) throw new Error(usage);
@@ -22,6 +24,11 @@ function parse(args) {
     if (seen.has(flag)) throw new Error(usage);
     seen.add(flag);
     if (command==='search' && ['--explain','--history'].includes(flag)) opt[flag.slice(2)]=true;
+    else if(['search','context'].includes(command) && flag==='--adaptive') opt.detail='adaptive';
+    else if(command==='search' && ['--work','--symbol','--anchor'].includes(flag) && args[0]?.trim() && !args[0].startsWith('--')) {
+      opt.detail='adaptive';
+      opt[flag.slice(2)]=args.shift();
+    }
     else if (command==='search' && flag==='--mode' && ['basic','local'].includes(args[0])) opt.mode=args.shift();
     else {
       const n=args.shift();
@@ -42,9 +49,18 @@ async function main() {
   if (process.argv[2]==='--help') {console.log(usage);return;}
   let options;
   try { options=parse(process.argv.slice(2)); } catch(e) { console.error(e.message); process.exitCode=2; return; }
-  const root=projectRoot(process.cwd()), index=readIndex(root);
+  const project=resolveProject(process.cwd());
+  if(project.status!=='legacy' || !existsSync(project.root+'/.orca-pod/memory/.index/index.json')) {
+    if(process.env.ORCA_REVIEW_ID) options.reviewId=process.env.ORCA_REVIEW_ID;
+    if(options.value===null) delete options.value;
+    console.log(JSON.stringify(await request(process.cwd(),options)));
+    return;
+  }
+  if(options.detail==='adaptive') throw Error('MIGRATION_REQUIRED: adaptive search requires the versioned store');
+  if(process.env.ORCA_CHANGES_ONLY==='1'||process.env.ORCA_REVIEW_ID) throw Error('MIGRATION_REQUIRED: legacy memory has no isolated review cut');
+  const root=project.root, index=readIndex(root);
   const direct=options.command==='search'?readById(root,options.value.trim()):null;
-  const migrationRequired = index.schemaVersion === 1;
+  const migrationRequired = true;
   const ranked = !direct && ['search','links','topics'].includes(options.command) ? forSearch(index) : index;
   // An unrelated damaged file must not hide an accessible review report.
   let sources, incomplete=false;
@@ -87,7 +103,7 @@ async function main() {
       diagnostics.mode='direct';
       result=[{...view(direct,index),score:1,exact:1,excerpt:direct.text.slice(0,300),current:true}];
     } else {
-      if (migrationRequired) {
+      if (index.schemaVersion === 1) {
         diagnostics.mode='basic';
         diagnostics.reason='Read-only v1 snapshot. Run orca-pod-memory-migrate outside review.';
       }

@@ -7,10 +7,8 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {startPipelineForm, buildYaml} from './pipeline-form.mjs';
 import {memoryReceipt} from './setup-memory.mjs';
-import {readIndex} from '../../orca-pod/scripts/memory-index.mjs';
-import {readSelection,saveSelection} from '../../orca-pod/scripts/memory-model.mjs';
-import {syncIndex} from '../../orca-pod/scripts/memory-sync.mjs';
-import {acquireMemoryLock} from '../../orca-pod/scripts/memory-files.mjs';
+import {readSelection} from '../../orca-pod/scripts/memory-model.mjs';
+import {request} from '../../orca-pod/scripts/store/client.mjs';
 
 const models = [{program:'claude-code', id:'opus', levels:['high']}];
 const role = {provider:'', model:'claude-code:opus', thinking:'high', useSubagents:false, subagents:[]};
@@ -25,8 +23,12 @@ function fixture(t) {
   const root = join(temp, 'project');
   const home = join(temp, 'weights');
   const old = process.env.ORCA_MODEL_HOME;
+  const previousHome=process.env.HOME,previousProfile=process.env.USERPROFILE;
+  process.env.HOME=process.env.USERPROFILE=temp;
   process.env.ORCA_MODEL_HOME = home;
   t.after(() => {
+    process.env.HOME=previousHome;
+    if(previousProfile) process.env.USERPROFILE=previousProfile; else delete process.env.USERPROFILE;
     if (old === undefined) delete process.env.ORCA_MODEL_HOME;
     else process.env.ORCA_MODEL_HOME = old;
     fs.rmSync(temp,{recursive:true, force:true});
@@ -80,7 +82,8 @@ test('full form binds the mode to the saved YAML, outside profiles and role sett
   const saved = apply(outcome.memory);
   assert.equal(saved.status,0,saved.stderr);
   assert.equal(JSON.parse(saved.stdout).vectors,0);
-  assert.equal(readIndex(root).schemaVersion,2);
+  assert.equal(fs.existsSync(index),false);
+  assert.equal((await request(root,{command:'status'})).result.schemaVersion,1);
   assert.equal(JSON.parse(apply(outcome.memory).stdout).index,'unchanged');
   assert.equal(fs.existsSync(home),false);
 });
@@ -125,118 +128,111 @@ test('YAML-only, cancellation and rejected submissions cannot request installati
   }
 });
 
-test('local installation failure, invalid profiles and lock contention preserve the old generation', t => {
-  const {root,home,run,apply,choice,index} = fixture(t);
+test('local installation failure, invalid profiles and legacy memory leave the prior generation intact', async t => {
+  const {root,home,apply,choice}=fixture(t);
   assert.equal(apply(choice('basic')).status,0);
-  const before = fs.readFileSync(index);
-  const lock = acquireMemoryLock(root);
-  try { assert.match(apply(choice('local')).stderr,/occupied/); }
-  finally { lock.release(); }
+  const before=(await request(root,{command:'status'})).result;
   assert.equal(apply(choice('local','basic','profiles: {}\n')).status,1);
-  assert.equal(fs.existsSync(home),false);
-  fs.mkdirSync(join(home,'runtime'),{recursive:true}); // incompatible installation, no network
-  const failed = apply(choice('local'));
+  fs.mkdirSync(join(home,'runtime'),{recursive:true});
+  const failed=apply(choice('local'));
   assert.equal(failed.status,1);
   assert.match(failed.stderr,/runtime/i);
-  assert.deepEqual(fs.readFileSync(index),before);
-  assert.equal(JSON.parse(run(model,'status').stdout).selected.mode,'basic');
-  assert.equal(fs.existsSync(join(root,'.orca-pod/memory/.sync.lock')),false);
+  const after=(await request(root,{command:'status'})).result;
+  assert.equal(after.event,before.event);
+  assert.equal(after.selection,'basic');
+  assert.equal(fs.existsSync(join(root,'.orca-pod/memory')),false);
 });
 
-test('returning to Basic removes project vectors, preserves shared weights and checks concurrent changes', async t => {
-  const {open,home,run,apply,choice,index,root} = fixture(t);
-  const stale = choice('basic');
+test('returning to Basic preserves shared weights and checks concurrent changes', async t => {
+  const {open,home,run,apply,choice,root}=fixture(t);
+  const stale=choice('basic');
   assert.equal(run(model,'use','local').status,0);
   assert.match(apply(stale).stderr,/changed/);
-  const {data,post,result} = await open();
+  const {data,post,result}=await open();
   assert.equal(data.memory.mode,'local');
-  await post({...formData,memoryMode:'basic'});
-  const outcome = await result;
+  assert.equal((await post({...formData,memoryMode:'basic',memoryProfiles:{context:'Custom'}})).status,400);
+  const selected={context:'Minimal',resources:'Eco',maintenance:'Deep'};
+  await post({...formData,memoryMode:'basic',memoryProfiles:selected});
+  const outcome=await result;
   choice('basic','local',outcome.yaml);
   fs.mkdirSync(join(home,'models'),{recursive:true});
   fs.writeFileSync(join(home,'models','keep'),'shared');
-  const matrix = join(root,'.orca-pod/memory/.index','a'.repeat(64)+'.f32');
-  fs.mkdirSync(join(root,'.orca-pod/memory/.index'),{recursive:true});
-  fs.writeFileSync(matrix,'old');
-  assert.equal(apply(outcome.memory).status,0);
-  assert.equal(fs.existsSync(matrix),false);
-  assert.equal(fs.existsSync(index),true);
+  assert.equal(apply(outcome.memory).status,1);
+  const applied=run(script,'basic',outcome.memory.receipt,'--profiles',outcome.memory.profileToken);
+  assert.equal(applied.status,0,applied.stderr);
+  assert.equal(JSON.parse(applied.stdout).profiles.context,'Minimal');
   assert.equal(fs.readFileSync(join(home,'models','keep'),'utf8'),'shared');
   assert.equal(JSON.parse(run(model,'status').stdout).selected.mode,'basic');
+  assert.equal(fs.existsSync(join(root,'.orca-pod/memory')),false);
 });
 
-if (process.env.ORCA_TEST_MODELS === '1') {
-  test('real E5 setup reuses verified weights and vectors, then switches back to Basic', async t => {
-    const assets = process.env.ORCA_MODEL_HOME;
-    const {open,home,root,targetPath,apply,choice} = fixture(t);
-    fs.mkdirSync(home);
-    for (const dir of ['runtime','models/G_E5']) {
-      fs.cpSync(join(assets,dir),join(home,dir),{recursive:true,mode:fs.constants.COPYFILE_FICLONE});
-    }
-    const {data,post,result} = await open();
-    assert.equal(data.memory.installed,true);
-    await post({...formData,memoryMode:'local'});
-    const {memory,yaml} = await result;
-    assert.equal(memory.device,'auto');
-    fs.writeFileSync(targetPath,yaml);
-    const first = apply(memory);
-    assert.equal(first.status,0,first.stderr);
-    assert.ok(JSON.parse(first.stdout).encoded>0);
-    const initial = JSON.parse(first.stdout);
-    assert.equal(initial.benchmark.cached,false);
-    assert.equal(initial.benchmark.device,initial.device);
-    assert.ok(initial.benchmark.results[0].queryMs>0);
-    assert.equal(readSelection(root).preference,'auto');
-    const reopened = await open();
-    assert.equal(reopened.data.memory.recommended,initial.device);
-    assert.equal(reopened.data.memory.device,'auto');
-    await reopened.post({},'/cancel');
-    assert.ok(readIndex(root).vectors.hashes.length>0);
-    assert.equal(JSON.parse(apply(choice('local','local')).stdout).encoded,0);
-    const weight = join(home,'models/G_E5/onnx/model_quantized.onnx');
-    const before = fs.statSync(weight);
-    const second = join(root,'..','second project');
-    fs.mkdirSync(join(second,'.orca-pod'),{recursive:true});
-    fs.writeFileSync(join(second,'.orca-pod/orca-pod.yaml'),yaml);
-    fs.mkdirSync(join(second,'docs/superpowers'),{recursive:true});
-    fs.writeFileSync(join(second,'docs/superpowers/second.md'),'# Only in the second project');
-    const other = spawnSync(process.execPath,[script,'local',memoryReceipt(second,readSelection(second),'local',yaml)],
-      {cwd:second,encoding:'utf8'});
-    assert.equal(other.status,0,other.stderr);
-    assert.equal(JSON.parse(other.stdout).model,'already installed');
-    assert.equal(JSON.parse(other.stdout).benchmark.cached,true);
-    const manual = await open();
-    await manual.post({...formData,memoryMode:'local',memoryDevice:'cpu'});
-    const submission = await manual.result;
-    fs.writeFileSync(targetPath,submission.yaml);
-    const changed = apply(submission.memory);
-    assert.equal(changed.status,0,changed.stderr);
-    assert.equal(readSelection(root).preference,'cpu');
-    assert.equal(readSelection(second).preference,'auto');
-    assert.equal(JSON.parse(changed.stdout).benchmark,undefined);
-    // A provider that is not available on this OS must not overwrite a manual
-    // setup. Auto can rebuild the CPU space and report the change instead.
-    const unavailable = process.platform === 'win32' ? 'coreml' : 'dml:0';
-    const manualSetting = {mode:'local',id:'e5-small',preference:unavailable,device:unavailable};
-    const previous = readIndex(root);
-    await assert.rejects(syncIndex(root,{setup:{setting:manualSetting,beforePublish:()=>assert.fail()}}),/ONNX/);
-    assert.deepEqual(readIndex(root),previous);
-    saveSelection(root,{...manualSetting,preference:'auto'});
-    const {diagnostics} = await syncIndex(root,{});
-    assert.equal(diagnostics.device,'cpu');
-    assert.match(diagnostics.reason,/using CPU/);
-    assert.equal(readSelection(root).device,'cpu');
-    assert.equal(readSelection(root).preference,'auto');
-    saveSelection(root,{...manualSetting,preference:'cpu',device:'cpu'});
-    const prefilled = await open();
-    assert.equal(prefilled.data.memory.device,'cpu');
-    await prefilled.post({},'/cancel');
-    assert.equal(fs.statSync(weight).ino,before.ino);
-    assert.equal(fs.statSync(weight).mtimeMs,before.mtimeMs);
-    assert.equal(readIndex(second).sources.length,readIndex(root).sources.length+1);
-    assert.equal(JSON.parse(apply(choice('basic','local')).stdout).vectors,0);
-    assert.ok(readIndex(second).vectors.hashes.length>0);
-    assert.equal(fs.statSync(weight).ino,before.ino);
-    assert.equal(readIndex(root).vectors,undefined);
-  });
-}
+test('full setup detects a legacy tree before installing or opening a new store',async t=>{
+  const {root,home,apply,choice}=fixture(t);
+  fs.mkdirSync(join(root,'.orca-pod/memory'));
+  const r=apply(choice('local'));
+  assert.equal(r.status,1);
+  assert.match(r.stderr,/MIGRATION_REQUIRED/);
+  assert.equal(fs.existsSync(home),false);
+  assert.equal((await request(root,{command:'status'})).migrationRequired,true);
+});
+
+if(process.env.ORCA_TEST_MODELS==='1') test('real E5 setup reuses verified weights and vectors, then switches to Basic',async t=>{
+  const assets=process.env.ORCA_MODEL_HOME;
+  const {open,home,root,targetPath,apply,choice}=fixture(t);
+  fs.mkdirSync(home);
+  for(const dir of ['runtime','models/G_E5']) fs.cpSync(join(assets,dir),join(home,dir),{recursive:true,mode:fs.constants.COPYFILE_FICLONE});
+  const {data,post,result}=await open();
+  assert.equal(data.memory.installed,true);
+  await post({...formData,memoryMode:'local'});
+  const {memory,yaml}=await result;
+  fs.writeFileSync(targetPath,yaml);
+  const first=apply(memory);
+  assert.equal(first.status,0,first.stderr);
+  const initial=JSON.parse(first.stdout);
+  assert.equal(initial.benchmark.device,initial.device);
+  assert.ok(initial.benchmark.results[0].queryMs>0);
+  const asset=join(home,'models/G_E5/onnx/model_quantized.onnx');
+  const ino=fs.statSync(asset).ino;
+  await request(root,{command:'publish',subject:'Camera',text:'Camera has a local network.',scope:{project:true},evidence:[{source:'test',method:'tested'}],operationId:'fixture'});
+  const indexed=await request(root,{command:'sync',indexOnly:true});
+  assert.equal(indexed.diagnostics.mode,'local',indexed.diagnostics.reason);
+  assert.ok(indexed.diagnostics.encoded>0);
+  assert.equal((await request(root,{command:'sync',indexOnly:true})).diagnostics.encoded,0);
+  const reopened=await open();
+  assert.equal(reopened.data.memory.recommended,initial.device);
+  await reopened.post({...formData,memoryMode:'basic'});
+  const back=await reopened.result;
+  fs.writeFileSync(targetPath,back.yaml);
+  assert.equal(apply(back.memory).status,0);
+  assert.equal((await request(root,{command:'status'})).result.selection,'basic');
+  assert.equal(fs.statSync(asset).ino,ino);
+});
+
+test('unchanged mode cannot authorize overwriting concurrent profile changes',async t=>{
+  const {root,open,apply,choice,run,targetPath}=fixture(t);
+  assert.equal(apply(choice('basic')).status,0);
+  const {post,result}=await open();
+  assert.equal((await post({...formData,memoryMode:'basic',memoryProfiles:{context:'Minimal'}})).status,200);
+  const {yaml,memory}=await result;
+  fs.writeFileSync(targetPath,yaml);
+  const setting={mode:'basic'};
+  await request(root,{command:'configure',operationId:'parallel',setting,profiles:{context:'Extended'}});
+  const stale=run(script,'basic',memory.receipt,'--profiles',memory.profileToken);
+  assert.match(stale.stderr,/changed/);
+  await assert.rejects(request(root,{command:'configure',operationId:'stale',setting,expectedProfiles:{context:'Balanced'}}),/changed/);
+  assert.equal((await request(root,{command:'status'})).result.profiles.context,'Extended');
+});
+
+test('a submitted setup receipt cannot configure a replacement at the same path',async t=>{
+  const {root,open,apply,targetPath}=fixture(t);
+  const {post,result}=await open();
+  // Form data belongs to the original directory, even if replaced before POST.
+  fs.renameSync(root,root+' before');
+  fs.mkdirSync(join(root,'.orca-pod'),{recursive:true});
+  assert.equal((await post({...formData,memoryMode:'basic'})).status,200);
+  const {yaml,memory}=await result;
+  fs.writeFileSync(targetPath,yaml);
+  const stale=apply(memory);
+  assert.match(stale.stderr,/changed/);
+  assert.equal((await request(root,{command:'status'})).status,'new');
+});

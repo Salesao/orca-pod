@@ -63,7 +63,8 @@
 
     <section class="panel" id="memory-panel" aria-labelledby="memory-title" hidden>
       <h2 class="panel-title" id="memory-title" data-i18n="memory.title">Project memory</h2>
-      <p class="panel-lead" id="memory-scope" data-i18n="memory.scope">One search mode for all profiles in this project on this computer.</p>
+      <p class="panel-lead" id="memory-scope" data-i18n="memory.scope">These choices apply to every role in this worktree. Linked worktrees share project knowledge.</p>
+      <div id="memory-status" class="form-text mb-3"></div>
       <div class="memory-options" role="radiogroup" aria-labelledby="memory-title" aria-describedby="memory-scope">
         <label class="memory-option">
           <input type="radio" name="memory" id="memory-basic" value="basic" aria-labelledby="basic-label" aria-describedby="basic-help" checked>
@@ -84,7 +85,7 @@
         </label>
       </div>
       <details class="memory-comparison">
-        <summary data-i18n="memory.comparison">Our test · Relevant source in the top 5 · Basic 62/100 · Local AI 95/100</summary>
+        <summary data-i18n="memory.comparison">Search benchmark for v1.5.0 · Basic 62/100 · Local AI 95/100 in the top five</summary>
         <p data-i18n="memory.sample">Both modes searched 120 documents. Of 100 questions with known answers, Basic ranked a relevant source first 51 times and Local AI 79 times.</p>
         <p data-i18n="memory.caution">For 20 more questions with no answer in the documents, Basic returned matches 11 times and Local AI 20 times. Check the cited lines.</p>
       </details>
@@ -94,6 +95,11 @@
         <div class="form-text" id="memory-device-help" role="status"></div>
       </div>
       <p id="memory-action" class="form-text mb-0" role="status" aria-live="polite"></p>
+      <div id="memory-limits" hidden>
+        <p class="form-text" data-i18n="memory.defaults">Balanced is the default in each group. Choose Custom to set individual limits.</p>
+        <div id="memory-groups"></div>
+        <p class="form-text mb-0" data-i18n="memory.run">Run $orca-pod-memory-maintenance when needed. No schedule is enabled.</p>
+      </div>
     </section>
 
     <section class="panel" aria-labelledby="profiles-title">

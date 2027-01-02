@@ -375,3 +375,49 @@ test("Pi full setup passes a separate memory choice to the post-save step", () =
   assert.doesNotMatch(done.details.yaml,/memoryMode|e5-small/);
   assert.ok(!readdirSync(project).includes(".orca-pod"));
 }));
+
+test("Pi keeps the selected Local AI device before the profile flag", () => withExtension(async ({tool,ctx}) => {
+  const form = await startTool(tool, ctx);
+  const {origin,search} = new URL(form.url);
+  const {memory} = await (await fetch(origin + "/data" + search)).json();
+  const choice = {...submission(),memoryMode:"local",memoryDevice:"cpu",memoryProfiles:memory.profiles};
+  assert.equal((await post(form.url, "/generate", choice)).status,200);
+  const done = await form.result;
+  const {receipt,profileToken} = done.structuredContent.memory;
+  assert.match(profileToken,/^[a-zA-Z0-9_-]+$/);
+  assert.ok(done.content[0].text.includes(`setup-memory.mjs local ${receipt} cpu --profiles ${profileToken} `));
+}));
+
+test("Pi setup applies the exact memory profiles from the submitted form", () => withExtension(async ({tool,ctx,project,root}) => {
+  const limits = { context: "Minimal", resources: "Eco", maintenance: "Deep" };
+  const form = await startTool(tool, ctx);
+  const postResult = await post(form.url, "/generate", {...submission(), memoryMode:"basic", memoryProfiles:limits});
+  assert.equal(postResult.status, 200);
+  const done = await form.result;
+  const {memory, targetPath, yaml} = done.details;
+  assert.match(memory.profileToken, /^[\w-]+$/);
+  const argv = done.content[0].text.match(/setup-memory\.mjs (\S+ .+?) from the project root/)[1].split(" ");
+  assert.deepEqual(argv, ["basic", memory.receipt, "--profiles", memory.profileToken]);
+  const schema = tool.outputSchema.args[0].memory.args[0].args[0];
+  assert.equal(schema.profileToken.kind, "Optional");
+  assert.equal(done.structuredContent.memory.profileToken, memory.profileToken);
+  assert.doesNotMatch(yaml, /profileToken|memoryProfiles/);
+  write(targetPath, yaml);
+  const home = path.join(root, "profile-home");
+  mkdirSync(home);
+  const env = {...process.env, HOME:home, USERPROFILE:home, ORCA_MODEL_HOME:path.join(home,"models")};
+  const run = (file,args) => spawnSync(process.execPath,[file,...args],{cwd:project,env,encoding:"utf8"});
+  const script = path.join(SETUP_SKILL_DIR, "scripts/setup-memory.mjs");
+  const missing = run(script,argv.slice(0,2));
+  assert.notEqual(missing.status,0);
+  assert.match(missing.stderr,/changed/);
+  try {
+    const applied = run(script,argv);
+    assert.equal(applied.status,0,applied.stderr);
+    const result = JSON.parse(applied.stdout);
+    assert.equal(result.mode,"basic");
+    for (const [field,value] of Object.entries(limits)) assert.equal(result.profiles[field],value);
+  } finally {
+    run(path.join(PIPELINE_SKILL_DIR, "scripts/memory.mjs"), ["close"]);
+  }
+}));

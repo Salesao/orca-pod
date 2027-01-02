@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import os, { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +24,10 @@ function validSetup(candidate) {
 function projectBoundary(cwd, home) {
   const git = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
   if (git.status === 0 && git.stdout.trim()) return realOrResolved(git.stdout.trim());
-  for (let current = cwd; current !== home; current = path.dirname(current)) {
+  // A redirected HOME must not expose the real account's global skills.
+  let account;
+  try { account = realOrResolved(os.userInfo().homedir); } catch { /* No local account. */ }
+  for (let current = cwd; current !== home && current !== account; current = path.dirname(current)) {
     if (existsSync(path.join(current, '.orca-pod'))) return current;
     if (path.dirname(current) === current) break;
   }

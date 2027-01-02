@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { t } from './form/i18n.mjs';
+import {profiles as normalizeMemory} from '../../orca-pod/scripts/store/search-profiles.mjs';
 import { memoryPrefill, memoryReceipt } from './setup-memory.mjs';
 import { helperDefinition, helperDefinitionError, isPresetHelper, PRESET_HELPER_NAMES } from '../../orca-pod/scripts/helper-definition.mjs';
 import { isManualModelId } from '../../orca-pod/scripts/provider-capabilities.mjs';
@@ -256,7 +257,7 @@ export async function startPipelineForm({ memoryRoot, models, sources = [], prov
       levels: availableProviders.get(program)?.capabilities?.reasoning?.levels ?? [],
       count: models.filter((m) => m.program === program).length }));
   // The host supplies the actual worktree. A YAML-only editor never reads memory.
-  const snapshot = memoryRoot ? memoryPrefill(memoryRoot) : null;
+  const snapshot = memoryRoot ? await memoryPrefill(memoryRoot) : null;
   const memory = snapshot?.data ?? null;
   const data = {
     memory, models, programs, programLabels: PROGRAMS, sources: [...sources, ...providers.flatMap(({ warning }) => warning ? [warning] : [])], targetPath, profileUpgrade, roleAgents: ROLE_AGENTS, presetHelperNames: PRESET_HELPER_NAMES, pre: prefill(currentYaml),
@@ -346,6 +347,8 @@ export async function startPipelineForm({ memoryRoot, models, sources = [], prov
         // The form sends its UI language (the lang field); an unknown or missing value means English.
         const errors = validateServer(submitted, models, submitted?.lang, providers);
         const device = submitted?.memoryDevice;
+        const limits = submitted?.memoryProfiles === undefined ? undefined : normalizeMemory(submitted.memoryProfiles);
+        if(limits && (!memory || !submitted.memoryMode)) errors.push(t(submitted.lang,'srv.memoryDisabled'));
         if (!memory && (submitted?.memoryMode !== undefined || device !== undefined)) errors.push(t(submitted.lang, 'srv.memoryDisabled'));
         if (device !== undefined && (submitted.memoryMode !== 'local' ||
             (device !== 'auto' && !memory?.devices.some(d=>d.id === device)))) errors.push(t(submitted.lang,'srv.memoryDevice'));
@@ -356,8 +359,8 @@ export async function startPipelineForm({ memoryRoot, models, sources = [], prov
         if (memory && submitted.memoryMode !== undefined) {
           const mode = submitted.memoryMode;
           const preference = mode === 'local' ? (device ?? 'auto') : undefined;
-          choice = {mode, ...(preference && {device:preference}),
-            receipt:memoryReceipt(memoryRoot,snapshot.current,mode,yaml,preference,snapshot.inventory)};
+          choice = {mode, ...(limits && {profileToken:Buffer.from(JSON.stringify(limits)).toString('base64url')}), ...(preference && {device:preference}),
+            receipt:memoryReceipt(memoryRoot,snapshot.current,mode,yaml,preference,snapshot.inventory,limits,snapshot.data.profiles,snapshot.binding,snapshot.generation)};
         }
         json(200, { path: targetPath, yaml, memoryMode: choice?.mode, memoryDevice:choice?.device });
         finish({ status: 'submitted', settings, yaml, ...(choice && {memory: choice}) });

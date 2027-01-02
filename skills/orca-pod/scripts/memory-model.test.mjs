@@ -147,3 +147,57 @@ if (process.env.ORCA_TEST_MODELS === '1') {
     }
   });
 }
+
+test('legacy use refuses to change selection before migration',t=>{
+  const {root,home,invoke}=fixture(t);
+  fs.mkdirSync(join(root,'.orca-pod','memory'),{recursive:true});
+  assert.match(invoke(root,['use','local','cpu'],1),/MIGRATION_REQUIRED/);
+  assert.match(invoke(root,['use','basic'],1),/MIGRATION_REQUIRED/);
+  assert.equal(fs.existsSync(home),false);
+});
+
+test('new project honors an explicit selection on init without leaking it to a replacement',t=>{
+  const {root,home}=fixture(t);
+  const env={...process.env,HOME:home,USERPROFILE:home,ORCA_MODEL_HOME:join(home,'weights')};
+  fs.mkdirSync(home);
+  const run=(script,...args)=>{
+    const p=spawnSync(process.execPath,[join(import.meta.dirname,script),...args],{cwd:root,env,encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    return JSON.parse(p.stdout);
+  };
+  assert.match(run('memory-model.mjs','use','local','cpu').next,/memory-init/);
+  try{
+    assert.equal(run('memory-init.mjs').result.setting.mode,'local');
+  }finally{run('memory.mjs','close');}
+  fs.renameSync(root,root+' previous');
+  fs.mkdirSync(root);
+  assert.equal(run('memory-model.mjs','status').selected.mode,'basic');
+  try{
+    assert.equal(run('memory-init.mjs').result.setting.mode,'basic');
+  }finally{run('memory.mjs','close');}
+});
+
+test('pre-init worktree selection survives setup in a sibling without overriding a later choice', t=>{
+  const {root,home,other}=fixture(t);
+  const env={...process.env,HOME:home,USERPROFILE:home,ORCA_MODEL_HOME:join(home,'weights')};
+  fs.mkdirSync(home);
+  const run=(cwd,command,...args)=>{
+    const git=command==='git';
+    const p=spawnSync(git?'git':process.execPath,git?args:[join(import.meta.dirname,command),...args],{cwd,env,encoding:'utf8'});
+    assert.equal(p.status,0,p.stderr);
+    if(!git)return JSON.parse(p.stdout);
+  };
+  run(root,'git','init','-q');
+  run(root,'git','-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-qm','setup');
+  run(root,'git','worktree','add','--detach',other);
+  run(other,'memory-model.mjs','use','basic');
+  run(root,'memory-model.mjs','use','local','cpu');
+  try{
+    assert.equal(run(root,'memory-init.mjs').result.setting.mode,'local');
+    const status=run(other,'memory-init.mjs').result;
+    assert.equal(status.setting.mode,'basic');
+    assert.equal(status.projectDefault.setting.mode,'local');
+    run(other,'memory-model.mjs','use','local','cpu');
+    assert.equal(run(other,'memory-init.mjs').result.setting.mode,'local');
+  }finally{run(root,'memory.mjs','close');}
+});

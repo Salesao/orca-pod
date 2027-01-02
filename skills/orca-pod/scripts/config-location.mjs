@@ -58,8 +58,15 @@ function isDirectory(file) {
  */
 export function plainFolderRoot(cwd, home = os.homedir()) {
   const start = realpathSync(cwd);
+  // A test or host can redirect HOME while working under the account home.
+  // Never pick either global model directory as a plain project marker.
+  const boundaries = new Set([home]);
+  try { boundaries.add(os.userInfo().homedir); } catch { /* UID without a local account */ }
+  for (const dir of [...boundaries]) {
+    try { boundaries.add(realpathSync(dir)); } catch { /* Home may not exist yet. */ }
+  }
   for (let directory = start; ; directory = path.dirname(directory)) {
-    const isBoundary = directory === home || directory === path.dirname(directory);
+    const isBoundary = boundaries.has(directory) || directory === path.dirname(directory);
     if (isBoundary && directory !== start) return start;
     if (isDirectory(path.join(directory, CONFIG_DIR))) return directory;
     if (isBoundary) return start;

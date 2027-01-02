@@ -55,8 +55,8 @@ test('missing file, BOM only and arbitrary final lines are idempotent', () => {
     assert.deepEqual(mergeInstructions(next), next);
     assert.ok(next.toString().startsWith(prefix.replace(old, '')));
     assert.equal(next.toString().split('project-memory:start').length, 2);
-    assert.match(next.toString(), /read-only during review/);
-    assert.match(next.toString(), /Only Implementer writes in a pipeline outside review/);
+    assert.match(next.toString(), /review input frozen during review/);
+    assert.match(next.toString(), /All roles except Planner may contribute evidence via the service/);
   }
   assert.deepEqual(mergeInstructions(null), mergeInstructions(Buffer.alloc(0)));
 });

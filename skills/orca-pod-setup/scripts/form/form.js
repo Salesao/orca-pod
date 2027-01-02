@@ -686,7 +686,7 @@ function onTabKey(event) {
 // Errors of all profiles are collected; fields are marked only on the current tab.
 const errorText = (e) => (e.prefix ? renderMsg(e.prefix) + ' · ' : '') + renderMsg(e.msg);
 function collectErrors() {
-  const errs = [];
+  const errs = memoryErrors();
   const names = new Map();
   const many = profiles.length > 1;
   // The language is shared by all profiles: the error has no uid and the field is marked at once.
@@ -809,6 +809,7 @@ async function submit() {
     activeProfile: profiles.find(isDefault).name,
     language: $('language').value,
     ...(D.memory && { memoryMode: $('memory-local').checked ? 'local' : 'basic' }),
+    ...(D.memory?.profileDefaults && { memoryProfiles: memorySelection() }),
     ...(D.memory && $('memory-local').checked && { memoryDevice: $('memory-device').value }),
     // The server answers validation errors in the UI language.
     lang,
@@ -830,7 +831,7 @@ async function submit() {
     const out = await post('/generate', payload);
     if (out.memoryMode) {
       const mode = out.memoryMode === 'local' ? 'Local AI · ' + deviceName(out.memoryDevice) : 'Basic';
-      $('done-memory').textContent = tr('memory.done', {mode});
+      $('done-memory').textContent = migrationRequired() ? tr('memory.migrate') : tr('memory.done', {mode});
       $('done-memory').hidden = false;
     }
     $('done-path').textContent = out.path;
@@ -905,6 +906,101 @@ function deviceName(id) {
   if (id === 'coreml') return device.name;
   return (id === 'cpu' ? 'CPU' : 'GPU ' + id.slice(4)) + ' · ' + device.name;
 }
+// Only full setup receives the server-owned limits. Keep edits in memory
+// across language switches, tabs and temporary changes of preset.
+let choices;
+const customKey = group => 'custom' + group[0].toUpperCase() + group.slice(1);
+const fieldLabel = (group,key) => tr('memory.' + (group === 'maintenance' && key === 'tokens' ? 'runTokens' : key));
+const fieldId = (group,key) => 'memory-' + group + '-' + key;
+function memorySelection() {
+  const values = {};
+  for (const [group, presets] of Object.entries(D.memory.profileDefaults)) {
+    const name = values[group] = choices[group];
+    const custom = customKey(group);
+    values[custom] = name === 'Custom' ? choices[custom] : presets[name];
+  }
+  return values;
+}
+function memoryErrors() {
+  if (!D.memory?.profileDefaults) return [];
+  const errors = [];
+  const push = (group,key,message) => {
+    const id = fieldId(group,key);
+    $(id).closest('details').open = true;
+    errors.push({uid:null,id,prefix:null,msg:message});
+  };
+  for (const [group,limits] of Object.entries(D.memory.profileLimits)) {
+    if (choices[group] !== 'Custom') continue;
+    const values = choices[customKey(group)];
+    for (const [key,[min,max]] of Object.entries(limits)) {
+      const n = values[key];
+      if (!Number.isSafeInteger(n) || n < min || n > max) {
+        push(group,key,msg('memory.customBounds',{min,max,label:fieldLabel(group,key)}));
+      }
+    }
+    if (group === 'context' && (values.tokens > values.agent || values.agent > values.task)) {
+      push(group,'agent',msg('memory.customOrder'));
+    }
+  }
+  return errors;
+}
+function renderLimits() {
+  const {profileDefaults,profileLimits,profiles:initial} = D.memory;
+  if (!profileDefaults || !profileLimits || !initial) return;
+  choices ??= structuredClone(initial);
+  $('memory-limits').hidden = false;
+  const groups = Object.entries(profileDefaults).map(([group,presets]) => {
+    const id = 'memory-preset-' + group;
+    const select = h('select',{id,class:'form-select'});
+    fillSelect(select,[...Object.keys(presets),'Custom'].map(name=>[name,name]),choices[group]);
+    const custom = customKey(group);
+    const open = $(id+'-limits')?.open;
+    const details = h('details',{id:id+'-limits'},h('summary',{text:tr('memory.limits')}));
+    const fields = h('div',{class:'memory-values'});
+    details.append(fields);
+    const renderFields = () => {
+      const editable = select.value === 'Custom';
+      const values = editable ? choices[custom] : presets[select.value];
+      fields.replaceChildren(...Object.entries(profileLimits[group]).map(([key,[min,max]])=>{
+        const name = fieldLabel(group,key);
+        if (!editable) return h('div',{class:'memory-limit'},h('span',{text:name}),h('strong',{text:String(values[key])}));
+        const input = h('input',{id:fieldId(group,key),type:'number',step:1,min,max,required:true,
+          class:'form-control form-control-sm',value:values[key] ?? '',readOnly:min===max});
+        input.addEventListener('input',()=>{ values[key] = input.value === '' ? null : Number(input.value); });
+        return h('label',{class:'memory-limit'},h('span',{text:name}),input);
+      }));
+      details.open = editable || open;
+    };
+    select.addEventListener('change',()=>{
+      choices[group] = select.value;
+      renderFields();
+    });
+    renderFields();
+    return h('div',{},h('label',{for:id,class:'form-label',text:tr('memory.'+group)}),select,details);
+  });
+  $('memory-groups').replaceChildren(...groups);
+}
+function migrationRequired() {
+  const status = D.memory?.status;
+  return status === 'legacy' || status === 'MIGRATION_REQUIRED';
+}
+function savedMemory(label, {setting, profiles}) {
+  const device = setting.preference || setting.device || 'auto';
+  const mode = setting.mode === 'local' ? 'Local AI · ' + (device === 'auto' ? tr('memory.auto') : device) : 'Basic';
+  const summary = [tr(label), mode];
+  const limits = [];
+  for (const group of ['context', 'resources', 'maintenance']) {
+    const name = profiles[group];
+    const title = tr('memory.' + group);
+    summary.push(title + ' ' + name);
+    if (name === 'Custom') {
+      const fields = Object.entries(profiles[customKey(group)]).map(([key, n]) => fieldLabel(group, key) + ' ' + n);
+      limits.push(h('div', {text: title + ' · ' + fields.join(' · ')}));
+    }
+  }
+  const text = summary.join(' · ');
+  return limits.length ? h('details', {}, h('summary', {text}), ...limits) : h('div', {text});
+}
 function renderMemory() {
   if (!D.memory) return;
   const {devices, device, recommended, discoveryFailed} = D.memory;
@@ -926,10 +1022,21 @@ function renderMemory() {
   const action = local
     ? (D.memory.installed ? 'memory.reuse' : 'memory.install')
     : (D.memory.mode === 'local' ? 'memory.remove' : 'memory.keepBasic');
-  $('memory-action').textContent = tr(action);
+  const {mode,selected,status,wiki,installed,projectDefault,worktreeOverride} = D.memory;
+  const actual = mode === 'local' ? 'Local AI' + (selected ? ' · ' + deviceName(selected) : '') : 'Basic';
+  $('memory-status').replaceChildren(
+    ...(status ? [h('div',{text:tr('memory.status',{status,mode:actual})})] : []),
+    ...(projectDefault ? [
+      savedMemory('memory.projectDefault', projectDefault),
+      worktreeOverride ? savedMemory('memory.worktreeOverride', worktreeOverride) : h('div', {text:tr('memory.inherited')}),
+    ] : []),
+    ...(wiki ? [h('code',{text:tr('memory.wiki',{path:wiki})})] : []),
+    ...(mode==='local' && !installed ? [h('div',{text:tr('memory.fallback')})] : []));
+  $('memory-action').textContent = tr(migrationRequired() ? 'memory.migrate' : action);
 }
 function renderLocalized() {
   renderMemory();
+  if (D.memory) renderLimits();
   $('max-subagents-help').textContent = tr('profile.max.help', { max: limitMax, defaultValue: limitDefault });
   renderFormNotes();
   fillLanguageSelect();
@@ -960,10 +1067,15 @@ function render(data) {
   $('language').addEventListener('change', () => clearError('language'));
   $('language').disabled = false;
   if (D.memory) {
+    if (D.memory.projectDefault) {
+      // Distinguish the built-in Basic/Balanced hints from this project's saved defaults.
+      for (const el of document.querySelectorAll('[data-i18n="memory.default"]')) el.dataset.i18n = 'memory.builtIn';
+      for (const el of document.querySelectorAll('[data-i18n="memory.defaults"]')) el.dataset.i18n = 'memory.builtInProfiles';
+    }
     $('memory-panel').hidden = false;
     $('memory-local').checked = D.memory.mode === 'local';
     $('memory-basic').checked = D.memory.mode === 'basic';
-    $('memory-panel').addEventListener('change', renderMemory);
+    for (const id of ['memory-local','memory-basic','memory-device']) $(id).addEventListener('change',renderMemory);
   }
   $('default-surface').addEventListener('change', () => { currentProfile().defaultSurface = $('default-surface').value; });
 

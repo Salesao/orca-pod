@@ -1,3 +1,4 @@
+import {legacySelection} from '../../../test/fixtures/legacy-selection.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -13,7 +14,7 @@ import {walk,replacements} from './memory-knowledge.mjs';
 import {checkVector,compatibleVectors} from './memory-vectors.mjs';
 import {acquireMemoryLock} from './memory-files.mjs';
 
-const script=base=>fileURLToPath(new URL('./memory-'+base+'.mjs',import.meta.url));
+const script=base=>fileURLToPath(new URL(['init','sync'].includes(base)?'../../../test/fixtures/legacy-memory.mjs':'./memory-'+base+'.mjs',import.meta.url));
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const now='2026-01-03T00:00:00.000Z';
 const source=(path,text,extra={})=>({id:'file:'+path,path,text,kind:'spec',title:'Example',tags:[],summary:'',
@@ -33,7 +34,7 @@ function fixture(t) {
     fs.mkdirSync(dirname(join(cwd,path)),{recursive:true});
     fs.writeFileSync(join(cwd,path),text);
   }
-  execFileSync(process.execPath,[script('init')],opts);
+  execFileSync(process.execPath,[script('init'),'--init'],opts);
   return {cwd,write,run:(cmd,...args)=>JSON.parse(execFileSync(process.execPath,[script(cmd),...args],opts)),
     status:(cmd,...args)=>spawnSync(process.execPath,[script(cmd),...args],opts)};
 }
@@ -218,7 +219,7 @@ test('metadata corruption cannot promote a source or break topic lookups silentl
     assert.equal(run('sync','--index-only').index,'updated');
     assert.equal(readIndex(cwd).sources[0].verification,'unknown');
   }
-  run('model','use','local');
+  legacySelection(cwd,join(cwd,'.models'),{mode:'local',id:'e5-small',device:'cpu'});
   const status=run('query','status').result;
   assert.equal(status.compatible,false);
   assert.notEqual(status.selectedSpace,status.profileSpace);
@@ -296,7 +297,7 @@ test('status detects a missing or truncated matrix before model startup',async t
   const {inputs,queryCosines}=await import('./memory-vectors.mjs');
   const {modelProfile}=await import('./memory-model.mjs');
   run('sync','--index-only');
-  run('model','use','local');
+  legacySelection(cwd,join(cwd,'.models'),{mode:'local',id:'e5-small',device:'cpu'});
   const profile=modelProfile();
   const setting={mode:'local',id:profile.id,device:'cpu'};
   const idx=readIndex(cwd);
@@ -313,13 +314,18 @@ test('status detects a missing or truncated matrix before model startup',async t
 });
 
 test('reject invalid UTF-8 before writing a record and distinguish nested evidence dates',t=>{
-  const {cwd,write}=fixture(t);
-  write('docs/example.md','test');
+  const cwd=fs.mkdtempSync(join(tmpdir(),'pod record '));
+  t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}));
+  const env={...process.env,HOME:cwd,USERPROFILE:cwd};
+  fs.mkdirSync(join(cwd,'docs'));
+  fs.writeFileSync(join(cwd,'docs/example.md'),'test');
+  const cli=name=>fileURLToPath(new URL('./memory-'+name+'.mjs',import.meta.url));
+  execFileSync(process.execPath,[cli('init')],{cwd,env});
   const input={...JSON.parse(record('sample','timeout = 4s').text),
     schemaVersion:1,mode:'standalone',outcome:'completed',verification:'self-checked'};
   input.items[0].sources[0].recordedAt=now;
-  const sync=bytes=>spawnSync(process.execPath,[script('sync'),'--index-only','--record','-'],
-    {cwd,encoding:'utf8',input:bytes,env:{...process.env,ORCA_MODEL_HOME:join(cwd,'.models')}});
+  const sync=bytes=>spawnSync(process.execPath,[cli('sync'),'--index-only','--record','-'],
+    {cwd,encoding:'utf8',input:bytes,env});
   const invalid=Buffer.from(JSON.stringify(input));
   invalid[invalid.indexOf(input.summary)]=255;
   for (const bytes of [invalid,'{']) {
@@ -327,7 +333,7 @@ test('reject invalid UTF-8 before writing a record and distinguish nested eviden
     assert.equal(rejected.status,1);
     assert.deepEqual(JSON.parse(rejected.stdout),
       {record:'failed',index:'not-run',graph:'not-requested',overall:'failure'});
-    assert.deepEqual(fs.readdirSync(join(cwd,'.orca-pod/memory/records')),[]);
+    assert.equal(fs.existsSync(join(cwd,'.orca-pod/memory/records')),false);
   }
   assert.equal(JSON.parse(sync(JSON.stringify(input)).stdout).record,'created');
   assert.equal(JSON.parse(sync(JSON.stringify(input)).stdout).record,'unchanged');

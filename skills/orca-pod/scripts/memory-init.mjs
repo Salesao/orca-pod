@@ -1,26 +1,21 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { existsSync, realpathSync } from 'node:fs';
-import { localPath, projectRoot, publishNewFile } from './memory-files.mjs';
-import { memoryTemplates } from './memory-format.mjs';
-
-function main() {
-  if (process.argv.length !== 2) { console.error('Usage: memory-init.mjs'); process.exitCode = 2; return; }
-  initMemory(projectRoot(process.cwd()), console.log);
-}
-
-export function initMemory(root, log = () => {}) {
-  for (const dir of ['.orca-pod', '.orca-pod/memory', '.orca-pod/memory/deltas', '.orca-pod/memory/records', '.orca-pod/memory/.index']) {
-    const target = localPath(root, dir, {kind:'directory', allowMissing:true});
-    try { fs.mkdirSync(target); } catch(e) { if(e.code !== 'EEXIST') throw e; localPath(root, dir, {kind:'directory'}); }
+import {resolveProject} from './store/project.mjs';
+import {readSelection} from './memory-model.mjs';
+import {request} from './store/client.mjs';
+try {
+  if(process.argv.length!==2) throw Error('Usage: memory-init.mjs');
+  const cwd=process.cwd();
+  const p=resolveProject(cwd);
+  const status=await request(cwd,{command:'status',expectedBinding:p.binding});
+  if(status.migrationRequired) throw Error('MIGRATION_REQUIRED: run orca-pod-memory-migrate manually');
+  if(status.status==='new' || !status.result?.worktreeOverride) {
+    // Registration is shared. A sibling may have initialized the project
+    // after this tree made an explicit selection and before its first init.
+    const setting=readSelection(p.root,p.binding,{optional:true});
+    if(setting || status.status==='new') {
+      await request(cwd,{command:'init',setting:setting??{mode:'basic'},expectedBinding:p.binding,
+        onlyIfUnconfigured:true,generation:status.result?.generation});
+    }
   }
-  for (const [relative, content] of memoryTemplates(new Date().toISOString())) {
-    localPath(root, relative, {kind:'file', allowMissing:true});
-    try { publishNewFile(root, relative, Buffer.from(content)); log(`CREATED ${relative}`); }
-    catch(e) { if(e.code !== 'EEXIST') throw e; localPath(root, relative, {kind:'file'}); log(`OK ${relative}`); }
-  }
-}
-if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { main(); } catch(e) { console.error(`MEMORY INIT ERROR: ${e.message}`); process.exitCode = 1; }
-}
+  console.log(JSON.stringify(await request(cwd,{command:'status',expectedBinding:p.binding})));
+} catch(e) { console.error('MEMORY INIT ERROR:',e.message);process.exitCode=1; }

@@ -26,18 +26,21 @@ export function findPipelineSkill(setupSkillDir) {
 }
 
 export function PIPELINE_MISSING(expected) {
-  return 'orca-pod skill not found at ' + expected + '; orca-pod-setup needs it next to itself — install the skills: npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"';
+  return 'orca-pod skill not found at ' + expected + '; orca-pod-setup needs it next to itself — install the skills: npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"';
 }
 
-export function expectedMemorySkill(setupSkillDir) {
-  return path.join(path.dirname(expectedPipelineSkill(setupSkillDir)), 'orca-pod-memory');
+export const memorySkills = ['orca-pod-memory', 'orca-pod-memory-migrate', 'orca-pod-memory-maintenance'];
+
+export function expectedMemorySkill(setupSkillDir, name = memorySkills[0]) {
+  if (!memorySkills.includes(name)) throw new Error('Unknown memory skill');
+  return path.join(path.dirname(expectedPipelineSkill(setupSkillDir)), name);
 }
 
-export function findMemorySkill(setupSkillDir) {
-  const candidate = expectedMemorySkill(setupSkillDir);
+export function findMemorySkill(setupSkillDir, name) {
+  const candidate = expectedMemorySkill(setupSkillDir, name);
   return existsSync(path.join(candidate, 'SKILL.md')) ? candidate : null;
 }
 
 export function MEMORY_MISSING(expected) {
-  return 'orca-pod-memory skill not found at ' + expected + '; install the skills: npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"';
+  return path.basename(expected) + ' skill not found at ' + expected + '; install the skills: npx skills add Salesao/orca-pod -g -y -s orca-pod orca-pod-setup plan-blitz orca-pod-memory orca-pod-memory-migrate orca-pod-memory-maintenance orca-pod-form -a claude-code codex pi qoder && node "$HOME/.agents/skills/orca-pod-setup/scripts/ensure-pi-task.mjs"';
 }
